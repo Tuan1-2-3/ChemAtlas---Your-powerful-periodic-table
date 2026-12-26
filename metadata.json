@@ -1,0 +1,6 @@
+{
+  "name": "Bảng Tuần Hoàn & Sổ Tay Hóa Học",
+  "description": "Sổ tay tra cứu và bảng tuần hoàn 118 nguyên tố hóa học tương tác với giao diện Material You kết hợp Liquid Glass, theo chuẩn IUPAC/CIAAW 2024 và GDPT 2018.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

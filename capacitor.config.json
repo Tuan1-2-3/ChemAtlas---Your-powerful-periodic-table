@@ -1,0 +1,11 @@
+{
+  "appId": "app.chematlas.periodic",
+  "appName": "ChemAtlas",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
