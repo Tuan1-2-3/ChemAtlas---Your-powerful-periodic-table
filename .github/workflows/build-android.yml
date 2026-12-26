@@ -44,7 +44,7 @@ jobs:
           node-version: '22'
 
       - name: Setup Java 21 (for Android Gradle)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '21'
@@ -52,9 +52,9 @@ jobs:
       - name: Install web dependencies
         run: |
           if [ -f "package-lock.json" ]; then
-            npm ci
+            npm ci --legacy-peer-deps
           else
-            npm install
+            npm install --legacy-peer-deps
           fi
 
       - name: Build production web bundle (dist/)
@@ -64,7 +64,7 @@ jobs:
 
       - name: Install Capacitor Android packages (on runner)
         run: |
-          npm install --no-save @capacitor/core@^7.0.0 @capacitor/cli@^7.0.0 @capacitor/android@^7.0.0 @capacitor/assets@^3.0.5
+          npm install --no-save --legacy-peer-deps @capacitor/core@^7.0.0 @capacitor/cli@^7.0.0 @capacitor/android@^7.0.0 @capacitor/assets@^3.0.5
 
       - name: Initialize Android project & sync Capacitor
         run: |
@@ -83,7 +83,7 @@ jobs:
           npx capacitor-assets generate --android \
             --iconBackgroundColor '#0f766e' \
             --splashBackgroundColor '#eef3f9' \
-            --splashBackgroundColorDark '#090f1d'
+            --splashBackgroundColorDark '#090f1d' || echo "::warning::capacitor-assets skipped; continuing with default Capacitor Android icons."
 
       - name: Add Android PrintManager WebView bridge
         run: |
