@@ -149,7 +149,7 @@ jobs:
           cp android/app/build/outputs/apk/debug/app-debug.apk release-outputs/ChemAtlas-debug.apk
 
       - name: Build Signed Release APK & AAB (if Keystore Secrets exist)
-        if: ${{ (github.event.inputs.build_release == true || github.event_name == 'push') && secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: github.event_name == 'push' || inputs.build_release
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -157,13 +157,17 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         working-directory: android
         run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > release.jks
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "No ANDROID_KEYSTORE_BASE64 secret configured; skipping signed Release APK/AAB build."
+            exit 0
+          fi
+          trap 'rm -f release.jks' EXIT
+          echo "$ANDROID_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > release.jks
           ./gradlew assembleRelease bundleRelease \
             -Pandroid.injected.signing.store.file="$(pwd)/release.jks" \
             -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
-          rm -f release.jks
           cp app/build/outputs/apk/release/app-release.apk ../release-outputs/ChemAtlas-release.apk
           cp app/build/outputs/bundle/release/app-release.aab ../release-outputs/ChemAtlas-release.aab
 
