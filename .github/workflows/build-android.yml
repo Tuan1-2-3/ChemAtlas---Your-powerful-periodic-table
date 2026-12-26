@@ -80,10 +80,64 @@ jobs:
           cp public/pwa-maskable-512x512.png assets/icon-foreground.png
           cp public/pwa-512x512.png assets/splash.png
           cp public/pwa-512x512.png assets/splash-dark.png
+          node -e '
+            const fs = require("fs");
+            const zlib = require("zlib");
+            const w = 512, h = 512, r = 0x0f, g = 0x76, b = 0x6e;
+            const raw = Buffer.alloc((w * 3 + 1) * h);
+            for (let y = 0; y < h; y++) {
+              const row = y * (w * 3 + 1);
+              raw[row] = 0;
+              for (let x = 0; x < w; x++) {
+                const i = row + 1 + x * 3;
+                raw[i] = r; raw[i + 1] = g; raw[i + 2] = b;
+              }
+            }
+            const crcTable = new Uint32Array(256).map((_, n) => {
+              let c = n;
+              for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+              return c >>> 0;
+            });
+            const crc32 = (buf) => {
+              let c = 0xffffffff;
+              for (const byte of buf) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8);
+              return (c ^ 0xffffffff) >>> 0;
+            };
+            const chunk = (type, data) => {
+              const t = Buffer.from(type);
+              const len = Buffer.alloc(4); len.writeUInt32BE(data.length, 0);
+              const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(Buffer.concat([t, data])), 0);
+              return Buffer.concat([len, t, data, crc]);
+            };
+            const ihdr = Buffer.alloc(13);
+            ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4);
+            ihdr[8] = 8; ihdr[9] = 2;
+            const png = Buffer.concat([
+              Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+              chunk("IHDR", ihdr),
+              chunk("IDAT", zlib.deflateSync(raw)),
+              chunk("IEND", Buffer.alloc(0)),
+            ]);
+            fs.writeFileSync("assets/icon-background.png", png);
+          '
           npx capacitor-assets generate --android \
             --iconBackgroundColor '#0f766e' \
             --splashBackgroundColor '#eef3f9' \
             --splashBackgroundColorDark '#090f1d' || echo "::warning::capacitor-assets skipped; continuing with default Capacitor Android icons."
+          mkdir -p android/app/src/main/res/values
+          if ! grep -rn 'name="ic_launcher_background"' android/app/src/main/res/values/ >/dev/null 2>&1; then
+            printf '%s\n' \
+              '<?xml version="1.0" encoding="utf-8"?>' \
+              '<resources>' \
+              '    <color name="ic_launcher_background">#0f766e</color>' \
+              '</resources>' > android/app/src/main/res/values/ic_launcher_background.xml
+          fi
+          if ! find android/app/src/main/res -path '*/mipmap-*/*' -name 'ic_launcher_background.*' | grep -q .; then
+            echo "No mipmap ic_launcher_background asset found; switching adaptive icon background to @color/ic_launcher_background."
+            if [ -d android/app/src/main/res/mipmap-anydpi-v26 ]; then
+              find android/app/src/main/res/mipmap-anydpi-v26 -name 'ic_launcher*.xml' -exec sed -i 's/@mipmap\/ic_launcher_background/@color\/ic_launcher_background/g' {} +
+            fi
+          fi
 
       - name: Add Android PrintManager WebView bridge
         run: |
