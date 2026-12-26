@@ -1,0 +1,175 @@
+name: Build Android APK / AAB (ChemAtlas)
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'URL máy chủ AI Quiz từ xa (để trống nếu đóng gói APK 100% offline)'
+        required: false
+        default: ''
+      build_release:
+        description: 'Build bản Release (.apk + .aab) nếu đã gắn GitHub Secrets Keystore'
+        required: false
+        default: false
+        type: boolean
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'vite.config.ts'
+      - 'capacitor.config.json'
+      - 'package.json'
+      - '.github/workflows/build-android.yml'
+
+concurrency:
+  group: build-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-android:
+    name: Package ChemAtlas Android
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 21 (for Android Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install web dependencies
+        run: |
+          if [ -f "package-lock.json" ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Build production web bundle (dist/)
+        env:
+          VITE_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.VITE_API_BASE_URL || '' }}
+        run: npm run build
+
+      - name: Install Capacitor Android packages (on runner)
+        run: |
+          npm install --no-save @capacitor/core@^7.0.0 @capacitor/cli@^7.0.0 @capacitor/android@^7.0.0 @capacitor/assets@^3.0.5
+
+      - name: Initialize Android project & sync Capacitor
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Generate Android adaptive icons & splash screens
+        run: |
+          mkdir -p assets
+          cp public/pwa-512x512.png assets/icon-only.png
+          cp public/pwa-maskable-512x512.png assets/icon-foreground.png
+          cp public/pwa-512x512.png assets/splash.png
+          cp public/pwa-512x512.png assets/splash-dark.png
+          npx capacitor-assets generate --android \
+            --iconBackgroundColor '#0f766e' \
+            --splashBackgroundColor '#eef3f9' \
+            --splashBackgroundColorDark '#090f1d'
+
+      - name: Add Android PrintManager WebView bridge
+        run: |
+          MAIN_JAVA="android/app/src/main/java/app/chematlas/periodic/MainActivity.java"
+          mkdir -p "$(dirname "$MAIN_JAVA")"
+          cat << 'EOF' > "$MAIN_JAVA"
+          package app.chematlas.periodic;
+
+          import android.content.Context;
+          import android.os.Bundle;
+          import android.print.PrintAttributes;
+          import android.print.PrintDocumentAdapter;
+          import android.print.PrintManager;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.WebView;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  if (this.bridge != null && this.bridge.getWebView() != null) {
+                      WebView webView = this.bridge.getWebView();
+                      webView.addJavascriptInterface(new AndroidPrintBridge(this, webView), "AndroidPrint");
+                  }
+              }
+
+              private static class AndroidPrintBridge {
+                  private final Context context;
+                  private final WebView webView;
+
+                  AndroidPrintBridge(Context context, WebView webView) {
+                      this.context = context;
+                      this.webView = webView;
+                  }
+
+                  @JavascriptInterface
+                  public void print() {
+                      webView.post(() -> {
+                          PrintManager printManager = (PrintManager) context.getSystemService(Context.PRINT_SERVICE);
+                          if (printManager != null) {
+                              PrintDocumentAdapter printAdapter = webView.createPrintDocumentAdapter("ChemAtlas-Bang-Tuan-Hoan");
+                              PrintAttributes attributes = new PrintAttributes.Builder()
+                                  .setMediaSize(PrintAttributes.MediaSize.ISO_A4.asLandscape())
+                                  .build();
+                              printManager.print("ChemAtlas Document", printAdapter, attributes);
+                          }
+                      });
+                  }
+              }
+          }
+          EOF
+
+      - name: Build Debug APK (ready to install on any Android phone)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Rename Debug APK
+        run: |
+          mkdir -p release-outputs
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-outputs/ChemAtlas-debug.apk
+
+      - name: Build Signed Release APK & AAB (if Keystore Secrets exist)
+        if: ${{ (github.event.inputs.build_release == true || github.event_name == 'push') && secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        working-directory: android
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > release.jks
+          ./gradlew assembleRelease bundleRelease \
+            -Pandroid.injected.signing.store.file="$(pwd)/release.jks" \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+          rm -f release.jks
+          cp app/build/outputs/apk/release/app-release.apk ../release-outputs/ChemAtlas-release.apk
+          cp app/build/outputs/bundle/release/app-release.aab ../release-outputs/ChemAtlas-release.aab
+
+      - name: Upload ChemAtlas Android APK / AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChemAtlas-Android-${{ github.run_number }}
+          path: release-outputs/
+          retention-days: 30

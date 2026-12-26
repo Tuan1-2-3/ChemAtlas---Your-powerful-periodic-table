@@ -4,6 +4,22 @@ Tài liệu này tổng hợp đầy đủ mọi thành phần, cấu hình đã
 
 ---
 
+## 0. Cách nhanh nhất cho người dùng Google AI Studio + GitHub (Không cần cài Android Studio)
+
+Nếu bạn đang làm việc trên **Google AI Studio** và đã đồng bộ với **GitHub**, dự án đã có sẵn file tự động hóa **`.github/workflows/build-android.yml`**:
+
+1. **Đồng bộ / Push code** từ Google AI Studio lên kho GitHub của bạn (nhớ kiểm tra có đủ các file mới như `.github/workflows/build-android.yml`, `capacitor.config.json`, `vite.config.ts`...).
+2. Mở kho GitHub trên trình duyệt (điện thoại hay máy tính đều được) → vào tab **Actions**.
+3. Chọn workflow **Build Android APK / AAB (ChemAtlas)**:
+   - Mỗi lần bạn push lên nhánh `main` / `master`, GitHub sẽ tự động chạy build (~2–3 phút).
+   - Hoặc bạn bấm nút **Run workflow** bất cứ lúc nào (có thể nhập `api_base_url` nếu muốn bản APK dùng được cả tính năng **Tạo bằng AI** từ xa, hoặc bỏ trống để đóng gói APK offline 100%).
+4. Khi chạy xong (dấu tích xanh ✅), cuộn xuống mục **Artifacts** → bấm tải **`ChemAtlas-Android-...`** → giải nén sẽ thấy file **`ChemAtlas-debug.apk`**.
+5. Mở file `.apk` trên điện thoại Android để cài trực tiếp (chọn *Cho phép cài từ nguồn này / Chrome / Files* nếu Android hỏi).
+
+> **Muốn xuất bản release hoặc `.aab` lên CH Play bằng GitHub Actions?** Vào GitHub Repo → **Settings → Secrets and variables → Actions** và thêm 4 secret: `ANDROID_KEYSTORE_BASE64` (file `.jks` mã hóa base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Khi chạy `Run workflow` tích chọn `build_release`, GitHub sẽ xuất luôn `ChemAtlas-release.apk` và `ChemAtlas-release.aab`.
+
+---
+
 ## 1. Những gì đã được cấu hình sẵn trong mã nguồn
 
 Dự án **ChemAtlas** đã được chuẩn bị sẵn các phần nền tảng để khi đóng gói Android không gặp lỗi vặt:
@@ -124,44 +140,56 @@ if (isCapacitorNative()) {
 }
 ```
 
-### B. Kích hoạt In / Xuất PDF trong Android WebView (`MainActivity.kt`)
+### B. Kích hoạt In / Xuất PDF trong Android WebView (`MainActivity.java`)
 
-Android WebView mặc định bỏ qua `window.print()`. Vì `PrintModal.tsx` đã hỗ trợ gọi `window.AndroidPrint.print()`, bạn chỉ cần mở file:
-`android/app/src/main/java/app/chematlas/periodic/MainActivity.kt`
+Android WebView mặc định bỏ qua `window.print()`. *(Lưu ý: nếu bạn build qua GitHub Actions mục 0 thì phần này đã được tự động chèn sẵn).* Nếu tự build trên máy tính, bạn mở file:
+`android/app/src/main/java/app/chematlas/periodic/MainActivity.java`
 
-và thêm cầu nối `PrintManager` của Android như sau:
+và thay bằng nội dung sau:
 
-```kotlin
-package app.chematlas.periodic
+```java
+package app.chematlas.periodic;
 
-import android.content.Context
-import android.os.Bundle
-import android.print.PrintAttributes
-import android.print.PrintManager
-import android.webkit.JavascriptInterface
-import android.webkit.WebView
-import com.getcapacitor.BridgeActivity
+import android.content.Context;
+import android.os.Bundle;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import com.getcapacitor.BridgeActivity;
 
-class MainActivity : BridgeActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        bridge.webView.addJavascriptInterface(AndroidPrintBridge(this, bridge.webView), "AndroidPrint")
+public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (this.bridge != null && this.bridge.getWebView() != null) {
+            WebView webView = this.bridge.getWebView();
+            webView.addJavascriptInterface(new AndroidPrintBridge(this, webView), "AndroidPrint");
+        }
     }
 
-    private class AndroidPrintBridge(
-        private val context: Context,
-        private val webView: WebView
-    ) {
+    private static class AndroidPrintBridge {
+        private final Context context;
+        private final WebView webView;
+
+        AndroidPrintBridge(Context context, WebView webView) {
+            this.context = context;
+            this.webView = webView;
+        }
+
         @JavascriptInterface
-        fun print() {
-            webView.post {
-                val printManager = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
-                val printAdapter = webView.createPrintDocumentAdapter("ChemAtlas-Bang-Tuan-Hoan")
-                val attributes = PrintAttributes.Builder()
-                    .setMediaSize(PrintAttributes.MediaSize.ISO_A4.asLandscape())
-                    .build()
-                printManager.print("ChemAtlas Document", printAdapter, attributes)
-            }
+        public void print() {
+            webView.post(() -> {
+                PrintManager printManager = (PrintManager) context.getSystemService(Context.PRINT_SERVICE);
+                if (printManager != null) {
+                    PrintDocumentAdapter printAdapter = webView.createPrintDocumentAdapter("ChemAtlas-Bang-Tuan-Hoan");
+                    PrintAttributes attributes = new PrintAttributes.Builder()
+                        .setMediaSize(PrintAttributes.MediaSize.ISO_A4.asLandscape())
+                        .build();
+                    printManager.print("ChemAtlas Document", printAdapter, attributes);
+                }
+            });
         }
     }
 }
