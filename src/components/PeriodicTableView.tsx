@@ -303,7 +303,7 @@ export function PeriodicTableView({
                         <span className="font-mono text-xs font-semibold text-slate-500 tabular-nums dark:text-slate-400">
                           Z={hoveredEl.z}
                         </span>
-                        <h3 className="truncate text-lg font-extrabold tracking-tight text-slate-950 dark:text-white">
+                        <h3 className="truncate text-lg font-bold text-slate-950 dark:text-white">
                           {hoveredEl.iupac}
                         </h3>
                         {!isEn && (
@@ -362,7 +362,7 @@ export function PeriodicTableView({
                 <div className="flex h-full flex-col justify-between gap-2">
                   <div className="flex items-start justify-between gap-4">
                     <div>
-                      <h1 className="text-base font-extrabold tracking-tight text-slate-950 xl:text-lg dark:text-white">
+                      <h1 className="text-base font-bold text-slate-950 xl:text-lg dark:text-white">
                         {t('Bảng Tuần Hoàn 118 Nguyên Tố', 'Periodic Table of 118 Elements')}
                       </h1>
                       <p className="text-[11px] text-slate-600 dark:text-slate-300">

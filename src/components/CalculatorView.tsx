@@ -226,7 +226,7 @@ export function CalculatorView({
       <section className="glass-panel rounded-3xl p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="inline-flex items-center gap-2 text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl dark:text-white">
+            <h1 className="inline-flex items-center gap-2 text-xl font-bold text-slate-950 sm:text-2xl dark:text-white">
               <Calculator className="accent-text h-5 w-5 sm:h-6 sm:w-6" />
               {t('Máy Tính Hóa Học', 'Chemistry Calculator')}
             </h1>

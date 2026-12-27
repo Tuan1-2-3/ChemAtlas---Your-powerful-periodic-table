@@ -134,7 +134,7 @@ export function PrintModal({
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-slate-900/10 px-4 py-3 sm:px-6 dark:border-white/10">
           <div className="min-w-0">
-            <h2 className="truncate text-base font-extrabold tracking-tight text-slate-950 sm:text-lg dark:text-white">
+            <h2 className="truncate text-base font-bold text-slate-950 sm:text-lg dark:text-white">
               {t('In & Xuất PDF Chuẩn A4/A3 Ngang', 'Print & Export PDF (A4/A3 Landscape)')}
             </h2>
             <p className="truncate text-xs text-slate-600 dark:text-slate-300">

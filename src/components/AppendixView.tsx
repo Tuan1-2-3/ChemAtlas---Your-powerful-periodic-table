@@ -129,7 +129,7 @@ export function AppendixView({
       <section className="glass-panel rounded-3xl p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl dark:text-white">
+            <h1 className="text-xl font-bold text-slate-950 sm:text-2xl dark:text-white">
               {t('Phụ Lục Tra Cứu Hóa Học', 'Chemistry Reference Appendix')}
             </h1>
             <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
@@ -173,7 +173,7 @@ export function AppendixView({
       {showAB && (
         <section className="glass-panel rounded-3xl p-4 sm:p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-lg font-extrabold tracking-tight text-slate-950 dark:text-white">
+            <h2 className="text-lg font-bold text-slate-950 dark:text-white">
               {t('A. Dãy hoạt động hóa học của kim loại', 'A. Metal Activity Series')}
             </h2>
             <span className="text-xs text-slate-500 dark:text-slate-400">
@@ -291,7 +291,7 @@ export function AppendixView({
       {showAB && (
         <section ref={solubilityRef} className="glass-panel scroll-mt-24 rounded-3xl p-4 sm:p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-lg font-extrabold tracking-tight text-slate-950 dark:text-white">
+            <h2 className="text-lg font-bold text-slate-950 dark:text-white">
               {t('B. Bảng tính tan (25°C, 1 atm)', 'B. Solubility Table (25°C, 1 atm)')}
             </h2>
             <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-semibold">
@@ -399,7 +399,7 @@ export function AppendixView({
       {showCD && (
         <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
           <section ref={ionRef} className="glass-panel scroll-mt-24 rounded-3xl p-4 sm:p-5 xl:col-span-6">
-            <h2 className="text-lg font-extrabold tracking-tight text-slate-950 dark:text-white">
+            <h2 className="text-lg font-bold text-slate-950 dark:text-white">
               {t('C. Gốc acid & ion đa nguyên tử', 'C. Acid Radicals & Polyatomic Ions')}
             </h2>
 
@@ -464,7 +464,7 @@ export function AppendixView({
 
           <section className="glass-panel rounded-3xl p-4 sm:p-5 xl:col-span-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-extrabold tracking-tight text-slate-950 dark:text-white">
+              <h2 className="text-lg font-bold text-slate-950 dark:text-white">
                 {t('D. Quy luật biến đổi tuần hoàn (Nhóm A)', 'D. Periodic Trends (Main Groups A)')}
               </h2>
               <button

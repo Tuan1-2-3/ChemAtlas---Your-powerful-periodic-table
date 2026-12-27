@@ -62,7 +62,7 @@ export function ElectrochemicalSection({ onOpenElement }: ElectrochemicalSection
   return (
     <section className="glass-panel rounded-3xl p-4 sm:p-5 xl:col-span-7">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-lg font-extrabold tracking-tight text-slate-950 dark:text-white">
+        <h2 className="text-lg font-bold text-slate-950 dark:text-white">
           {t(
             'E. Dãy điện hóa & thế điện cực chuẩn (E°)',
             'E. Electrochemical Series & Standard Potentials (E°)',

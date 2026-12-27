@@ -109,7 +109,7 @@ export function CompareView({
     <div className="space-y-4">
       <div className="glass-panel flex flex-wrap items-center justify-between gap-4 rounded-3xl px-5 py-4">
         <div>
-          <h1 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl dark:text-white">
+          <h1 className="text-xl font-bold text-slate-950 sm:text-2xl dark:text-white">
             {t('So Sánh Nguyên Tố', 'Compare Elements')}
           </h1>
           <p className="mt-0.5 text-xs text-slate-600 sm:text-sm dark:text-slate-300">
@@ -197,7 +197,7 @@ export function CompareView({
                         <div className="font-mono text-xs font-semibold text-slate-500 tabular-nums dark:text-slate-400">
                           Z = {el.z} · {isEn ? `P${el.period}` : `CK ${el.period}`} · {getDisplayGroupLabel(el.groupLabel, lang)}
                         </div>
-                        <h2 className="mt-0.5 text-xl font-extrabold tracking-tight text-slate-950 dark:text-white">
+                        <h2 className="mt-0.5 text-xl font-bold text-slate-950 dark:text-white">
                           {el.symbol} · {el.iupac}
                         </h2>
                         <div className="text-xs text-slate-600 dark:text-slate-300">
@@ -263,7 +263,7 @@ export function CompareView({
 
           {/* Comparative horizontal bar charts */}
           <div className="glass-panel rounded-3xl p-5">
-            <h2 className="text-base font-bold tracking-tight text-slate-950 dark:text-white">
+            <h2 className="text-base font-bold text-slate-950 dark:text-white">
               {t('Biểu đồ đối chiếu thông số', 'Property Comparison Charts')}
             </h2>
             <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-2">

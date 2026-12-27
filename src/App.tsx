@@ -398,7 +398,7 @@ export default function App() {
               type="button"
               onClick={() => setView('table')}
               aria-label={t('ChemAtlas — Về Bảng tuần hoàn', 'ChemAtlas — Back to Periodic Table')}
-              className="group inline-flex cursor-pointer items-center gap-2 text-[15px] font-extrabold tracking-tight text-slate-950 whitespace-nowrap shrink-0 sm:text-lg dark:text-white"
+              className="group inline-flex cursor-pointer items-center gap-2 font-display text-[15px] font-bold tracking-[-0.02em] text-slate-950 whitespace-nowrap shrink-0 sm:text-lg dark:text-white"
             >
               <span
                 aria-hidden="true"
@@ -407,7 +407,7 @@ export default function App() {
                 <span className="absolute top-[2.5px] left-[3.5px] font-mono text-[6.5px] leading-none font-bold opacity-85">
                   1
                 </span>
-                <span className="mt-1 font-mono text-[13px] leading-none font-extrabold tracking-tight sm:text-[14px]">
+                <span className="mt-1 font-mono text-[13px] leading-none font-bold sm:text-[14px]">
                   H
                 </span>
               </span>

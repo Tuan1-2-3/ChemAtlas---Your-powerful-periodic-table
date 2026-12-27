@@ -125,7 +125,7 @@ export function ElementInspector({
               </span>
             </div>
             <div className="min-w-0">
-              <h2 className="truncate text-xl font-bold tracking-tight text-slate-950 dark:text-white">
+              <h2 className="truncate text-xl font-bold text-slate-950 dark:text-white">
                 {element.iupac}
               </h2>
               <p className="mt-0.5 truncate text-sm font-medium text-slate-600 dark:text-slate-300">

@@ -212,7 +212,7 @@ export function BalancerView({
       <section className="glass-panel rounded-3xl p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl dark:text-white">
+            <h1 className="text-xl font-bold text-slate-950 sm:text-2xl dark:text-white">
               {t('Cân Bằng Phương Trình Hóa Học', 'Chemical Equation Balancer')}
             </h1>
             <p className="mt-1 text-xs text-slate-600 sm:text-sm dark:text-slate-300">

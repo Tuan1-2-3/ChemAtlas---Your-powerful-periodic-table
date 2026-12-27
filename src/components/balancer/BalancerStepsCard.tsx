@@ -19,7 +19,7 @@ export function BalancerStepsCard({ steps, open, onToggle }: BalancerStepsCardPr
         onClick={onToggle}
         className="flex w-full cursor-pointer items-center justify-between gap-2 text-left"
       >
-        <h2 className="text-base font-extrabold tracking-tight text-slate-950 dark:text-white">
+        <h2 className="text-base font-bold text-slate-950 dark:text-white">
           {t('Các bước giải hệ số', 'Step-by-step Solution')}
         </h2>
         <ChevronDown

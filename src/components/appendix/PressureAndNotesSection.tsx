@@ -36,7 +36,7 @@ export function PressureAndNotesSection({ onOpenElement }: PressureAndNotesSecti
     <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
       <section className="glass-panel rounded-3xl p-4 sm:p-5 xl:col-span-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-extrabold tracking-tight text-slate-950 dark:text-white">
+          <h2 className="text-lg font-bold text-slate-950 dark:text-white">
             {t('H. Quy đổi đơn vị áp suất', 'H. Pressure Unit Converter')}
           </h2>
           <div className="flex items-center gap-1.5">
@@ -121,7 +121,7 @@ export function PressureAndNotesSection({ onOpenElement }: PressureAndNotesSecti
       </section>
 
       <section className="glass-panel rounded-3xl p-4 sm:p-5 xl:col-span-6">
-        <h2 className="text-lg font-extrabold tracking-tight text-slate-950 dark:text-white">
+        <h2 className="text-lg font-bold text-slate-950 dark:text-white">
           {t('I. Ghi chú vàng khi học & tra cứu', 'I. Key Study & Reference Notes')}
         </h2>
         <div className="mt-3 divide-y divide-slate-900/8 dark:divide-white/8">

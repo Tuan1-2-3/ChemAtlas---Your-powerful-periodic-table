@@ -16,7 +16,7 @@ export function QualitativeTestsSection({ onOpenElement }: QualitativeTestsSecti
   return (
     <section className="glass-panel rounded-3xl p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-extrabold tracking-tight text-slate-950 dark:text-white">
+        <h2 className="text-lg font-bold text-slate-950 dark:text-white">
           {t('G. Nhận biết ion, chất khí & màu ngọn lửa', 'G. Qualitative Ion, Gas & Flame Tests')}
         </h2>
         <div className="flex items-center gap-1">

@@ -13,6 +13,9 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource/be-vietnam-pro": "^6.0.1",
+    "@fontsource/bricolage-grotesque": "^6.0.1",
+    "@fontsource/jetbrains-mono": "^6.0.1",
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/katex": "^0.16.8",

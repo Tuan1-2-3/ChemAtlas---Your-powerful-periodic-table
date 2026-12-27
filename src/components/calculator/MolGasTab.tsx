@@ -42,7 +42,7 @@ export function MolGasTab({
     <section className="glass-panel rounded-3xl p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-extrabold tracking-tight text-slate-950 sm:text-lg dark:text-white">
+          <h2 className="text-base font-bold text-slate-950 sm:text-lg dark:text-white">
             {t(
               'Quy đổi mol ⇄ khối lượng ⇄ thể tích khí ⇄ số hạt',
               'Convert moles ⇄ mass ⇄ gas volume ⇄ particles',

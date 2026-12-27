@@ -39,7 +39,7 @@ export function BalancerConservationTable({
   return (
     <section className="glass-panel rounded-3xl p-5 lg:col-span-7">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-base font-extrabold tracking-tight text-slate-950 sm:text-lg dark:text-white">
+        <h2 className="text-base font-bold text-slate-950 sm:text-lg dark:text-white">
           {t('Bảng bảo toàn nguyên tố', 'Atom Conservation Table')}{' '}
           {result.ok && result.isIonic ? t('& điện tích', '& Charge') : ''}
         </h2>

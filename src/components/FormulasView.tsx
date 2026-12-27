@@ -84,7 +84,7 @@ function FormulaCard({
     <article className="flex flex-col justify-between rounded-2xl border border-slate-900/8 bg-white/65 p-4 transition-colors hover:bg-white/85 dark:border-white/9 dark:bg-slate-900/50 dark:hover:bg-slate-900/70">
       <div>
         <div className="flex items-start justify-between gap-2">
-          <h3 className="text-sm font-extrabold leading-snug text-slate-950 dark:text-white">
+          <h3 className="text-[14.5px] font-bold leading-snug tracking-normal text-slate-950 dark:text-white">
             {item.title}
           </h3>
           <div className="flex shrink-0 items-center gap-1">
@@ -319,11 +319,11 @@ export function FormulasView({
       <section className="glass-panel rounded-3xl p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-2xl">
-            <h1 className="inline-flex items-center gap-2 text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl dark:text-white">
+            <h1 className="inline-flex items-center gap-2 text-xl font-bold leading-[1.12] text-slate-950 sm:text-2xl dark:text-white">
               <BookMarked className="accent-text h-5 w-5 sm:h-6 sm:w-6" />
               {t('Công Thức Hóa Học Phổ Biến', 'Essential Chemistry Formulas')}
             </h1>
-            <p className="mt-1 text-xs text-slate-600 sm:text-sm dark:text-slate-300">
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-300">
               {isEn ? (
                 <>
                   Quick reference for <strong className="font-semibold text-slate-900 dark:text-white">{CHEMISTRY_FORMULAS.length} core formulas</strong> (<RichMathText text="$C\%$, $C_M$, yield $H\%$, solubility $S$, pH, conservation, Faraday…" />) typeset in crisp textbook math with worked examples and calculator shortcuts.
@@ -494,7 +494,7 @@ export function FormulasView({
           {groupedSections.map((section) => (
             <section key={section.id} className="glass-panel rounded-3xl p-4 sm:p-5">
               <div className="flex items-baseline justify-between gap-2">
-                <h2 className="text-base font-extrabold tracking-tight text-slate-950 sm:text-lg dark:text-white">
+                <h2 className="text-base font-bold leading-[1.15] text-slate-950 sm:text-lg dark:text-white">
                   {section.label}
                 </h2>
                 <span className="font-mono text-[11px] font-semibold text-slate-500 tabular-nums dark:text-slate-400">
@@ -521,7 +521,7 @@ export function FormulasView({
       ) : (
         <section className="glass-panel rounded-3xl p-4 sm:p-5">
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-base font-extrabold tracking-tight text-slate-950 dark:text-white">
+            <h2 className="text-base font-bold leading-[1.15] text-slate-950 dark:text-white">
               {category === 'pinned'
                 ? t('Công thức đã ghim', 'Pinned formulas')
                 : localizedCategories.find((c) => c.id === category)?.label ?? t('Kết quả tìm kiếm', 'Search results')}
@@ -550,7 +550,7 @@ export function FormulasView({
       {/* Key Constants & ĐKC/ĐKTC Quick Reference */}
       <section className="glass-panel rounded-3xl p-4 sm:p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-base font-extrabold tracking-tight text-slate-950 dark:text-white">
+          <h2 className="text-base font-bold leading-[1.15] text-slate-950 dark:text-white">
             {t('Hằng số & quy ước thường dùng', 'Common constants & conventions')}
           </h2>
           <span className="text-xs text-slate-500 dark:text-slate-400">

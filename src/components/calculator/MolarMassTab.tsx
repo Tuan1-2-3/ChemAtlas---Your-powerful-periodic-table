@@ -46,7 +46,7 @@ export function MolarMassTab({
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
       <section className="glass-panel rounded-3xl p-5 lg:col-span-5">
-        <h2 className="text-base font-extrabold tracking-tight text-slate-950 dark:text-white">
+        <h2 className="text-base font-bold text-slate-950 dark:text-white">
           {t('Nhập công thức hóa học', 'Enter chemical formula')}
         </h2>
         <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
@@ -161,7 +161,7 @@ export function MolarMassTab({
       </section>
 
       <section className="glass-panel rounded-3xl p-5 lg:col-span-7">
-        <h2 className="text-base font-extrabold tracking-tight text-slate-950 dark:text-white">
+        <h2 className="text-base font-bold text-slate-950 dark:text-white">
           {t('Thành phần phần trăm khối lượng (%m)', 'Mass Percent Composition (%m)')}
         </h2>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">

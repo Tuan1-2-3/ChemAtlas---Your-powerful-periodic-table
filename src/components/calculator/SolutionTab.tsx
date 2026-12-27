@@ -88,7 +88,7 @@ export function SolutionTab({
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       {/* Molarity */}
       <section className="glass-panel rounded-3xl p-5">
-        <h2 className="text-base font-extrabold tracking-tight text-slate-950 dark:text-white">
+        <h2 className="text-base font-bold text-slate-950 dark:text-white">
           {t('Nồng độ mol (Cₘ)', 'Molarity (Cₘ)')}
         </h2>
         <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
@@ -143,7 +143,7 @@ export function SolutionTab({
 
       {/* Mass Percent C% */}
       <section className="glass-panel rounded-3xl p-5">
-        <h2 className="text-base font-extrabold tracking-tight text-slate-950 dark:text-white">
+        <h2 className="text-base font-bold text-slate-950 dark:text-white">
           {t('Nồng độ phần trăm (C%)', 'Mass Percent (C%)')}
         </h2>
         <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
@@ -214,7 +214,7 @@ export function SolutionTab({
 
       {/* Dilution */}
       <section className="glass-panel rounded-3xl p-5">
-        <h2 className="text-base font-extrabold tracking-tight text-slate-950 dark:text-white">
+        <h2 className="text-base font-bold text-slate-950 dark:text-white">
           {t('Pha loãng (C₁V₁ = C₂V₂)', 'Dilution (C₁V₁ = C₂V₂)')}
         </h2>
         <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">

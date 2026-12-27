@@ -16,7 +16,7 @@ export function PhIndicatorSection() {
 
   return (
     <section className="glass-panel rounded-3xl p-4 sm:p-5 xl:col-span-5">
-      <h2 className="text-lg font-extrabold tracking-tight text-slate-950 dark:text-white">
+      <h2 className="text-lg font-bold text-slate-950 dark:text-white">
         {t('F. Màu chỉ thị acid – base & thang pH', 'F. Acid–Base Indicators & pH Scale')}
       </h2>
       <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">

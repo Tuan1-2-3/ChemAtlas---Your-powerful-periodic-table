@@ -405,7 +405,7 @@ export function PracticeView({ onOpenElement, appearanceControl }: PracticeViewP
       <section className="glass-panel rounded-3xl p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="inline-flex items-center gap-2 text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl dark:text-white">
+            <h1 className="inline-flex items-center gap-2 text-xl font-bold text-slate-950 sm:text-2xl dark:text-white">
               <Sparkles className="accent-text h-5 w-5 sm:h-6 sm:w-6" />
               {t('Luyện Tập Hóa Học', 'Chemistry Practice')}
             </h1>
@@ -479,7 +479,7 @@ export function PracticeView({ onOpenElement, appearanceControl }: PracticeViewP
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
           {/* Left: Setup Panel */}
           <section className="glass-panel rounded-3xl p-4 lg:col-span-4">
-            <h2 className="text-sm font-extrabold tracking-tight text-slate-950 dark:text-white">
+            <h2 className="text-sm font-bold text-slate-950 dark:text-white">
               {t('Cấu hình bộ câu hỏi', 'Quiz Setup')}
             </h2>
 
@@ -740,7 +740,7 @@ export function PracticeView({ onOpenElement, appearanceControl }: PracticeViewP
             ) : questions.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-14 text-center">
                 <Sparkles className="accent-text h-9 w-9 opacity-85" />
-                <h3 className="mt-3 text-lg font-extrabold text-slate-950 dark:text-white">
+                <h3 className="mt-3 text-lg font-bold text-slate-950 dark:text-white">
                   {t('Sẵn sàng thử sức?', 'Ready to practice?')}
                 </h3>
                 <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-300">

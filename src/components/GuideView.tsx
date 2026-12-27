@@ -84,7 +84,7 @@ export function GuideView({
               <BookOpen className="h-3.5 w-3.5" />
               {t('Cẩm nang thực hành · 6 bước', 'Interactive Guide · 6 Steps')}
             </div>
-            <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-[26px] dark:text-white">
+            <h1 className="mt-1.5 text-2xl font-bold text-slate-950 sm:text-[26px] dark:text-white">
               {t('Làm quen nhanh qua ví dụ trực tiếp', 'Learn Quickly with Live Examples')}
             </h1>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-300">
@@ -136,7 +136,7 @@ export function GuideView({
               <span className="accent-soft flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border font-mono text-xs font-extrabold tabular-nums">
                 01
               </span>
-              <h2 className="text-lg font-extrabold tracking-tight text-slate-950 sm:text-xl dark:text-white">
+              <h2 className="text-lg font-bold text-slate-950 sm:text-xl dark:text-white">
                 {t('Đổi lớp phủ & chỉnh nhiệt độ, áp suất', 'Switch Overlays & Temp / Pressure Deck')}
               </h2>
             </div>
@@ -238,7 +238,7 @@ export function GuideView({
               <span className="accent-soft flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border font-mono text-xs font-extrabold tabular-nums">
                 02
               </span>
-              <h2 className="text-lg font-extrabold tracking-tight text-slate-950 sm:text-xl dark:text-white">
+              <h2 className="text-lg font-bold text-slate-950 sm:text-xl dark:text-white">
                 {isTouch
                   ? t('Chạm vào nguyên tố để soi mô hình Bohr', 'Tap any Element to Inspect Bohr Model')
                   : t('Bấm vào nguyên tố để soi mô hình Bohr', 'Inspect Bohr Model & Orbital Boxes')}
@@ -290,7 +290,7 @@ export function GuideView({
               <span className="accent-soft flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border font-mono text-xs font-extrabold tabular-nums">
                 03
               </span>
-              <h2 className="text-lg font-extrabold tracking-tight text-slate-950 sm:text-xl dark:text-white">
+              <h2 className="text-lg font-bold text-slate-950 sm:text-xl dark:text-white">
                 {t('Tra cứu Sổ tay & tự chọn cặp So sánh', 'Handbook Search & Side-by-Side Compare')}
               </h2>
             </div>
@@ -362,7 +362,7 @@ export function GuideView({
               <span className="accent-soft flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border font-mono text-xs font-extrabold tabular-nums">
                 04
               </span>
-              <h2 className="text-lg font-extrabold tracking-tight text-slate-950 sm:text-xl dark:text-white">
+              <h2 className="text-lg font-bold text-slate-950 sm:text-xl dark:text-white">
                 {t('Cân bằng phương trình tự hạ chỉ số', 'Auto-Subscript Equation Balancer')}
               </h2>
             </div>
@@ -442,7 +442,7 @@ export function GuideView({
               <span className="accent-soft flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border font-mono text-xs font-extrabold tabular-nums">
                 05
               </span>
-              <h2 className="text-lg font-extrabold tracking-tight text-slate-950 sm:text-xl dark:text-white">
+              <h2 className="text-lg font-bold text-slate-950 sm:text-xl dark:text-white">
                 {t('Phụ lục thực chiến, Tìm nhanh & Bảng màu', 'Appendix A–I, Quick Search & Themes')}
               </h2>
             </div>
@@ -512,7 +512,7 @@ export function GuideView({
               <span className="accent-soft flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border font-mono text-xs font-extrabold tabular-nums">
                 06
               </span>
-              <h2 className="text-lg font-extrabold tracking-tight text-slate-950 sm:text-xl dark:text-white">
+              <h2 className="text-lg font-bold text-slate-950 sm:text-xl dark:text-white">
                 {t('Máy tính, Công thức & Luyện tập AI', 'Calculator, Formulas & AI Practice')}
               </h2>
             </div>
