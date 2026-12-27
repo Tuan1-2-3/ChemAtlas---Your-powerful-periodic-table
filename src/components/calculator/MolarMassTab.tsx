@@ -1,5 +1,6 @@
 import { AlertCircle, ArrowRight, RotateCcw } from 'lucide-react';
 import { useI18n } from '../../i18n/I18nContext';
+import { useIsTouchDevice } from '../../hooks/useIsTouchDevice';
 import { autoSubscriptInput } from '../../utils/balancer';
 import { formatChemNumber, type MolarMassResult } from '../../utils/calculations';
 import { InteractiveFormula } from '../shared/InteractiveFormula';
@@ -40,6 +41,7 @@ export function MolarMassTab({
   onSendToMolTab,
 }: MolarMassTabProps) {
   const { lang, isEn, t } = useI18n();
+  const isTouch = useIsTouchDevice();
 
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
@@ -163,10 +165,15 @@ export function MolarMassTab({
           {t('Thành phần phần trăm khối lượng (%m)', 'Mass Percent Composition (%m)')}
         </h2>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          {t(
-            'Bấm vào tên hoặc ký hiệu nguyên tố để mở thẻ chi tiết & ô lượng tử.',
-            'Click an element name or symbol to inspect its Bohr model & orbitals.',
-          )}
+          {isTouch
+            ? t(
+                'Chạm vào tên hoặc ký hiệu nguyên tố để mở thẻ chi tiết & ô lượng tử.',
+                'Tap an element name or symbol to inspect its Bohr model & orbitals.',
+              )
+            : t(
+                'Bấm vào tên hoặc ký hiệu nguyên tố để mở thẻ chi tiết & ô lượng tử.',
+                'Click an element name or symbol to inspect its Bohr model & orbitals.',
+              )}
         </p>
 
         {molarResult.ok ? (

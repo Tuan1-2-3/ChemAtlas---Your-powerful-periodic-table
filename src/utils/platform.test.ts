@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import {
   buildApiUrl,
   canUseAiQuizEndpoint,
+  getNativeSafeAreaInsets,
   isCapacitorNative,
+  isTouchPrimaryDevice,
   normalizeApiBaseUrl,
   shouldRegisterServiceWorker,
+  syncNativeStatusBarStyle,
   triggerPrint,
 } from './platform';
 
@@ -98,3 +101,86 @@ test('triggerPrint prefers native AndroidPrint bridge when available and falls b
   });
   assert.equal(webCalled, 1);
 });
+
+function makeMediaWindow(matchedQueries: string[], extra: Record<string, unknown> = {}) {
+  const matched = new Set(matchedQueries);
+  return {
+    matchMedia: (query: string) => ({ matches: matched.has(query) }),
+    ...extra,
+  };
+}
+
+test('isTouchPrimaryDevice distinguishes touch phones/APK from pointer desktops', () => {
+  assert.equal(isTouchPrimaryDevice(null), false);
+
+  // Desktop mouse / trackpad
+  assert.equal(
+    isTouchPrimaryDevice(makeMediaWindow(['(hover: hover)', '(pointer: fine)'])),
+    false,
+  );
+
+  // Touchscreen laptop with primary mouse/trackpad
+  assert.equal(
+    isTouchPrimaryDevice(
+      makeMediaWindow(['(hover: hover)', '(pointer: fine)'], {
+        navigator: { maxTouchPoints: 10 },
+      }),
+    ),
+    false,
+  );
+
+  // Mobile / tablet touch-first browser
+  assert.equal(
+    isTouchPrimaryDevice(makeMediaWindow(['(hover: none)', '(pointer: coarse)'])),
+    true,
+  );
+
+  // Android Capacitor APK always uses touch-first experience even if WebView misreports hover
+  assert.equal(
+    isTouchPrimaryDevice(
+      makeMediaWindow(['(hover: hover)', '(pointer: fine)'], {
+        Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android' },
+      }),
+    ),
+    true,
+  );
+
+  // Coarse pointer without explicit fine hover
+  assert.equal(isTouchPrimaryDevice(makeMediaWindow(['(pointer: coarse)'])), true);
+});
+
+test('syncNativeStatusBarStyle and getNativeSafeAreaInsets call AndroidSystemUI safely', () => {
+  let receivedDark: boolean | null = null;
+  assert.equal(syncNativeStatusBarStyle(true, {}), false);
+
+  const ok = syncNativeStatusBarStyle(true, {
+    AndroidSystemUI: {
+      setStatusBarStyle: (isDark) => {
+        receivedDark = isDark;
+      },
+    },
+  });
+  assert.equal(ok, true);
+  assert.equal(receivedDark, true);
+
+  assert.equal(getNativeSafeAreaInsets({}), null);
+  assert.deepEqual(
+    getNativeSafeAreaInsets({
+      AndroidSystemUI: {
+        getSafeAreaTopDp: () => 34.6,
+        getSafeAreaBottomDp: () => 16.2,
+      },
+    }),
+    { topDp: 35, bottomDp: 16 },
+  );
+  assert.deepEqual(
+    getNativeSafeAreaInsets({
+      AndroidSystemUI: {
+        getSafeAreaTopDp: () => -5,
+        getSafeAreaBottomDp: () => Number.NaN,
+      },
+    }),
+    { topDp: 0, bottomDp: 0 },
+  );
+});
+

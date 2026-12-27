@@ -13,6 +13,7 @@ import {
   getStateLabel,
 } from '../i18n/appendixEn';
 import { useI18n } from '../i18n/I18nContext';
+import { useIsTouchDevice } from '../hooks/useIsTouchDevice';
 import { ELEMENTS } from '../data/elements';
 import type {
   ChemicalElement,
@@ -92,6 +93,7 @@ export function PeriodicTableView({
   appearanceControl,
 }: PeriodicTableViewProps) {
   const { lang, isEn, t } = useI18n();
+  const isTouch = useIsTouchDevice();
   const [hoveredZ, setHoveredZ] = useState<number | null>(null);
   const isOneAtm = Math.abs(pressureAtm - 1) < 1e-4;
 
@@ -350,7 +352,9 @@ export function PeriodicTableView({
                       {hoveredEl.densityUnit === 'g/cm³' ? ' g/cm³' : ''}
                     </div>
                     <div className="accent-text mt-1 font-sans text-[10px] font-medium">
-                      {t('Bấm ô để xem đầy đủ', 'Click tile for full details')}
+                      {isTouch
+                        ? t('Chạm ô để xem đầy đủ', 'Tap tile for full details')
+                        : t('Bấm ô để xem đầy đủ', 'Click tile for full details')}
                     </div>
                   </div>
                 </div>
@@ -362,10 +366,15 @@ export function PeriodicTableView({
                         {t('Bảng Tuần Hoàn 118 Nguyên Tố', 'Periodic Table of 118 Elements')}
                       </h1>
                       <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                        {t(
-                          'Chuẩn IUPAC / CIAAW 2024 · GDPT 2018 · Di chuột để xem nhanh, bấm ô để mở chi tiết',
-                          'IUPAC / CIAAW 2024 · Hover for quick preview, click any tile for full details',
-                        )}
+                        {isTouch
+                          ? t(
+                              'Chuẩn IUPAC / CIAAW 2024 · GDPT 2018 · Vuốt ngang để xem bảng, chạm ô để mở chi tiết',
+                              'IUPAC / CIAAW 2024 · Swipe horizontally to explore, tap any tile for full details',
+                            )
+                          : t(
+                              'Chuẩn IUPAC / CIAAW 2024 · GDPT 2018 · Di chuột để xem nhanh, bấm ô để mở chi tiết',
+                              'IUPAC / CIAAW 2024 · Hover for quick preview, click any tile for full details',
+                            )}
                       </p>
                     </div>
                     <div className="hidden items-center gap-2.5 text-[11px] font-semibold lg:flex">

@@ -1,3 +1,9 @@
+export interface MediaQueryListLike {
+  matches: boolean;
+  addEventListener?: (type: 'change', listener: (ev: MediaQueryListEvent) => void) => void;
+  removeEventListener?: (type: 'change', listener: (ev: MediaQueryListEvent) => void) => void;
+}
+
 export interface PlatformWindowLike {
   Capacitor?: {
     isNativePlatform?: () => boolean;
@@ -7,8 +13,17 @@ export interface PlatformWindowLike {
     protocol?: string;
     hostname?: string;
   };
+  matchMedia?: (query: string) => MediaQueryListLike;
+  navigator?: {
+    maxTouchPoints?: number;
+  };
   AndroidPrint?: {
     print?: () => void;
+  };
+  AndroidSystemUI?: {
+    setStatusBarStyle?: (isDark: boolean) => void;
+    getSafeAreaTopDp?: () => number;
+    getSafeAreaBottomDp?: () => number;
   };
   print?: () => void;
 }
@@ -78,3 +93,49 @@ export function triggerPrint(win: PlatformWindowLike | null | undefined = getDef
     win.print();
   }
 }
+
+export function isTouchPrimaryDevice(
+  win: PlatformWindowLike | null | undefined = getDefaultWindow(),
+): boolean {
+  if (!win) return false;
+  if (isCapacitorNative(win)) return true;
+
+  if (typeof win.matchMedia === 'function') {
+    const noHover = Boolean(win.matchMedia('(hover: none)')?.matches);
+    const coarsePointer = Boolean(win.matchMedia('(pointer: coarse)')?.matches);
+    const fineHover =
+      Boolean(win.matchMedia('(hover: hover)')?.matches) &&
+      Boolean(win.matchMedia('(pointer: fine)')?.matches);
+
+    if (noHover && coarsePointer) return true;
+    if (fineHover) return false;
+    if (noHover || coarsePointer) return true;
+  }
+
+  return false;
+}
+
+export function syncNativeStatusBarStyle(
+  isDark: boolean,
+  win: PlatformWindowLike | null | undefined = getDefaultWindow(),
+): boolean {
+  if (!win || typeof win.AndroidSystemUI?.setStatusBarStyle !== 'function') {
+    return false;
+  }
+  win.AndroidSystemUI.setStatusBarStyle(isDark);
+  return true;
+}
+
+export function getNativeSafeAreaInsets(
+  win: PlatformWindowLike | null | undefined = getDefaultWindow(),
+): { topDp: number; bottomDp: number } | null {
+  if (!win || !win.AndroidSystemUI) return null;
+  const rawTop = win.AndroidSystemUI.getSafeAreaTopDp?.();
+  const rawBottom = win.AndroidSystemUI.getSafeAreaBottomDp?.();
+  const topDp = typeof rawTop === 'number' && Number.isFinite(rawTop) && rawTop >= 0 ? Math.round(rawTop) : 0;
+  const bottomDp =
+    typeof rawBottom === 'number' && Number.isFinite(rawBottom) && rawBottom >= 0 ? Math.round(rawBottom) : 0;
+  if (rawTop === undefined && rawBottom === undefined) return null;
+  return { topDp, bottomDp };
+}
+

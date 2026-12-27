@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { ELEMENT_BY_SYMBOL } from '../data/elements';
 import { useI18n } from '../i18n/I18nContext';
+import { useIsTouchDevice } from '../hooks/useIsTouchDevice';
 import type { AppView } from '../types/chemistry';
 import { CATEGORY_STYLES } from '../utils/theme';
 import { BohrAtom } from './BohrAtom';
@@ -70,6 +71,7 @@ export function GuideView({
   appearanceControl,
 }: GuideViewProps) {
   const { isEn, t } = useI18n();
+  const isTouch = useIsTouchDevice();
   const iron = ELEMENT_BY_SYMBOL.get('Fe');
 
   return (
@@ -141,11 +143,19 @@ export function GuideView({
             <p className="mt-2.5 text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-300">
               {isEn ? (
                 <>
-                  Explore 5 table overlays: <strong className="font-semibold text-slate-900 dark:text-white">Category, s/p/d/f Block, Electroneg., Temp &amp; Pressure</strong>, and <strong className="font-semibold text-slate-900 dark:text-white">Origin</strong>. In <strong className="font-semibold text-slate-900 dark:text-white">Temp &amp; Pressure</strong>, switch <span className="font-mono font-semibold">°C / °F / K</span>, type directly, nudge <span className="font-mono font-semibold">±1° / ±10°</span> (hold <kbd className="glass-tonal rounded px-1 py-0.5 font-mono text-[10.5px] font-bold">Shift</kbd> for ×10), jump to <strong className="font-semibold text-slate-900 dark:text-white">SATP</strong> (25°C · 1 bar, 24.79 L/mol) or <strong className="font-semibold text-slate-900 dark:text-white">STP</strong> (0°C · 1 atm, 22.4 L/mol), and slide pressure logarithmically across <span className="font-mono font-semibold">0.01–100 atm</span>.
+                  Explore 5 table overlays: <strong className="font-semibold text-slate-900 dark:text-white">Category, s/p/d/f Block, Electroneg., Temp &amp; Pressure</strong>, and <strong className="font-semibold text-slate-900 dark:text-white">Origin</strong>. In <strong className="font-semibold text-slate-900 dark:text-white">Temp &amp; Pressure</strong>, switch <span className="font-mono font-semibold">°C / °F / K</span>, type directly, nudge <span className="font-mono font-semibold">±1° / ±10°</span>
+                  {!isTouch && (
+                    <> (hold <kbd className="glass-tonal rounded px-1 py-0.5 font-mono text-[10.5px] font-bold">Shift</kbd> for ×10)</>
+                  )}
+                  , jump to <strong className="font-semibold text-slate-900 dark:text-white">SATP</strong> (25°C · 1 bar, 24.79 L/mol) or <strong className="font-semibold text-slate-900 dark:text-white">STP</strong> (0°C · 1 atm, 22.4 L/mol), and slide pressure logarithmically across <span className="font-mono font-semibold">0.01–100 atm</span>.
                 </>
               ) : (
                 <>
-                  Bảng tuần hoàn có 5 lớp phủ: <strong className="font-semibold text-slate-900 dark:text-white">Phân loại, Khối s/p/d/f, Độ âm điện, Nhiệt độ &amp; Áp suất</strong> và <strong className="font-semibold text-slate-900 dark:text-white">Nguồn gốc</strong>. Trong mục <strong className="font-semibold text-slate-900 dark:text-white">Nhiệt độ &amp; Áp suất</strong>, bạn có thể đổi thang <span className="font-mono font-semibold">°C / °F / K</span>, gõ số trực tiếp, nhích <span className="font-mono font-semibold">±1° / ±10°</span> (giữ <kbd className="glass-tonal rounded px-1 py-0.5 font-mono text-[10.5px] font-bold">Shift</kbd> để nhân ×10), bấm nhanh <strong className="font-semibold text-slate-900 dark:text-white">ĐKC</strong> (25°C · 1 bar, 24,79 L/mol) hoặc <strong className="font-semibold text-slate-900 dark:text-white">ĐKTC</strong> (0°C · 1 atm, 22,4 L/mol), và kéo thanh áp suất logarit <span className="font-mono font-semibold">0.01–100 atm</span>.
+                  Bảng tuần hoàn có 5 lớp phủ: <strong className="font-semibold text-slate-900 dark:text-white">Phân loại, Khối s/p/d/f, Độ âm điện, Nhiệt độ &amp; Áp suất</strong> và <strong className="font-semibold text-slate-900 dark:text-white">Nguồn gốc</strong>. Trong mục <strong className="font-semibold text-slate-900 dark:text-white">Nhiệt độ &amp; Áp suất</strong>, bạn có thể đổi thang <span className="font-mono font-semibold">°C / °F / K</span>, gõ số trực tiếp, nhích <span className="font-mono font-semibold">±1° / ±10°</span>
+                  {!isTouch && (
+                    <> (giữ <kbd className="glass-tonal rounded px-1 py-0.5 font-mono text-[10.5px] font-bold">Shift</kbd> để nhân ×10)</>
+                  )}
+                  , chọn nhanh <strong className="font-semibold text-slate-900 dark:text-white">ĐKC</strong> (25°C · 1 bar, 24,79 L/mol) hoặc <strong className="font-semibold text-slate-900 dark:text-white">ĐKTC</strong> (0°C · 1 atm, 22,4 L/mol), và kéo thanh áp suất logarit <span className="font-mono font-semibold">0.01–100 atm</span>.
                 </>
               )}
             </p>
@@ -229,17 +239,25 @@ export function GuideView({
                 02
               </span>
               <h2 className="text-lg font-extrabold tracking-tight text-slate-950 sm:text-xl dark:text-white">
-                {t('Bấm vào nguyên tố để soi mô hình Bohr', 'Inspect Bohr Model & Orbital Boxes')}
+                {isTouch
+                  ? t('Chạm vào nguyên tố để soi mô hình Bohr', 'Tap any Element to Inspect Bohr Model')
+                  : t('Bấm vào nguyên tố để soi mô hình Bohr', 'Inspect Bohr Model & Orbital Boxes')}
               </h2>
             </div>
             <p className="mt-2.5 text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-300">
               {isEn ? (
                 <>
-                  Every tile, handbook row, and balanced equation symbol opens a detailed card with the <strong className="font-semibold text-slate-900 dark:text-white">K–Q electron shell model</strong>, an <strong className="font-semibold text-slate-900 dark:text-white">Orbitals</strong> tab (Hund/Pauli filling &amp; unpaired electron count), full configuration, and oxidation states. Press <kbd className="glass-tonal rounded px-1.5 py-0.5 font-mono text-[11px] font-bold">←</kbd> <kbd className="glass-tonal rounded px-1.5 py-0.5 font-mono text-[11px] font-bold">→</kbd> to step through all 118 elements.
+                  Every tile, handbook row, and balanced equation symbol opens a detailed card with the <strong className="font-semibold text-slate-900 dark:text-white">K–Q electron shell model</strong>, an <strong className="font-semibold text-slate-900 dark:text-white">Orbitals</strong> tab (Hund/Pauli filling &amp; unpaired electron count), full configuration, and oxidation states.
+                  {!isTouch && (
+                    <> Press <kbd className="glass-tonal rounded px-1.5 py-0.5 font-mono text-[11px] font-bold">←</kbd> <kbd className="glass-tonal rounded px-1.5 py-0.5 font-mono text-[11px] font-bold">→</kbd> to step through all 118 elements.</>
+                  )}
                 </>
               ) : (
                 <>
-                  Mỗi ô trên bảng, dòng trong Sổ tay hay ký hiệu trong kết quả cân bằng đều mở được thẻ chi tiết kèm <strong className="font-semibold text-slate-900 dark:text-white">mô hình lớp electron K–Q</strong>, tab <strong className="font-semibold text-slate-900 dark:text-white">Ô lượng tử</strong> (quy tắc Hund/Pauli, đếm e⁻ độc thân), cấu hình đầy đủ và số oxi hóa. Dùng phím mũi tên <kbd className="glass-tonal rounded px-1.5 py-0.5 font-mono text-[11px] font-bold">←</kbd> <kbd className="glass-tonal rounded px-1.5 py-0.5 font-mono text-[11px] font-bold">→</kbd> để duyệt liên tiếp 118 nguyên tố.
+                  Mỗi ô trên bảng, dòng trong Sổ tay hay ký hiệu trong kết quả cân bằng đều mở được thẻ chi tiết kèm <strong className="font-semibold text-slate-900 dark:text-white">mô hình lớp electron K–Q</strong>, tab <strong className="font-semibold text-slate-900 dark:text-white">Ô lượng tử</strong> (quy tắc Hund/Pauli, đếm e⁻ độc thân), cấu hình đầy đủ và số oxi hóa.
+                  {!isTouch && (
+                    <> Dùng phím mũi tên <kbd className="glass-tonal rounded px-1.5 py-0.5 font-mono text-[11px] font-bold">←</kbd> <kbd className="glass-tonal rounded px-1.5 py-0.5 font-mono text-[11px] font-bold">→</kbd> để duyệt liên tiếp 118 nguyên tố.</>
+                  )}
                 </>
               )}
             </p>
@@ -419,7 +437,7 @@ export function GuideView({
       {/* STEP 05 — Appendix, Quick Search & Material You Themes */}
       <section id="step-05" className="glass-panel scroll-mt-24 rounded-3xl p-5 sm:p-6">
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-          <div className="lg:col-span-7">
+          <div className={isTouch ? 'lg:col-span-12' : 'lg:col-span-7'}>
             <div className="flex items-center gap-2.5">
               <span className="accent-soft flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border font-mono text-xs font-extrabold tabular-nums">
                 05
@@ -463,24 +481,26 @@ export function GuideView({
             </div>
           </div>
 
-          <div className="glass-tonal rounded-2xl p-4 lg:col-span-5">
-            <div className="mb-2.5 inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
-              <Keyboard className="h-3.5 w-3.5 opacity-75" />
-              {t('Phím tắt tiện ích', 'Keyboard Shortcuts')}
+          {!isTouch && (
+            <div className="glass-tonal rounded-2xl p-4 lg:col-span-5">
+              <div className="mb-2.5 inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+                <Keyboard className="h-3.5 w-3.5 opacity-75" />
+                {t('Phím tắt tiện ích', 'Keyboard Shortcuts')}
+              </div>
+              <div className="space-y-2 text-xs">
+                {SHORTCUTS.map((sc) => (
+                  <div key={sc.keys} className="flex items-center justify-between gap-3">
+                    <span className="text-slate-600 dark:text-slate-300">
+                      {isEn ? sc.descEn : sc.descVi}
+                    </span>
+                    <kbd className="shrink-0 rounded-lg border border-slate-900/10 bg-white/75 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-900 whitespace-nowrap dark:border-white/12 dark:bg-slate-800/80 dark:text-white">
+                      {sc.keys}
+                    </kbd>
+                  </div>
+                ))}
+              </div>
             </div>
-            <div className="space-y-2 text-xs">
-              {SHORTCUTS.map((sc) => (
-                <div key={sc.keys} className="flex items-center justify-between gap-3">
-                  <span className="text-slate-600 dark:text-slate-300">
-                    {isEn ? sc.descEn : sc.descVi}
-                  </span>
-                  <kbd className="shrink-0 rounded-lg border border-slate-900/10 bg-white/75 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-900 whitespace-nowrap dark:border-white/12 dark:bg-slate-800/80 dark:text-white">
-                    {sc.keys}
-                  </kbd>
-                </div>
-              ))}
-            </div>
-          </div>
+          )}
         </div>
       </section>
 

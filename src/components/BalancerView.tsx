@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Check, Copy, RotateCcw } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
+import { useIsTouchDevice } from '../hooks/useIsTouchDevice';
 import {
   autoSubscriptInput,
   type BalancedSpecies,
@@ -97,6 +98,7 @@ export function BalancerView({
   initialEquationRequest,
 }: BalancerViewProps) {
   const { lang, isEn, t } = useI18n();
+  const isTouch = useIsTouchDevice();
   const [input, setInput] = useState<string>(() =>
     autoSubscriptInput('Cu + HNO3 → Cu(NO3)2 + NO + H2O'),
   );
@@ -221,7 +223,9 @@ export function BalancerView({
               <span className="font-mono">·</span>
               {t(') và phương trình ion (', ') and ionic equations (')}
               <span className="font-mono">Fe^2+</span>, <span className="font-mono">Cr2O7^2-</span>).{' '}
-              {t('Bấm ký hiệu để xem thẻ nguyên tố.', 'Click any symbol to open its element card.')}
+              {isTouch
+                ? t('Chạm ký hiệu để xem thẻ nguyên tố.', 'Tap any symbol to open its element card.')
+                : t('Bấm ký hiệu để xem thẻ nguyên tố.', 'Click any symbol to open its element card.')}
             </p>
           </div>
           {toolbarTrailing && <div className="shrink-0">{toolbarTrailing}</div>}

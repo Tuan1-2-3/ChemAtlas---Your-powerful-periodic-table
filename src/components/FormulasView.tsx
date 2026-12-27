@@ -25,6 +25,7 @@ import {
   QUICK_FORMULA_CHIPS_EN,
 } from '../i18n/formulasEn';
 import { useI18n } from '../i18n/I18nContext';
+import { useIsTouchDevice } from '../hooks/useIsTouchDevice';
 import { stripVietnameseDiacritics } from '../utils/chemistry';
 import { MathTex, RichMathText } from './MathTex';
 
@@ -200,6 +201,7 @@ export function FormulasView({
   initialQueryRequest,
 }: FormulasViewProps) {
   const { lang, isEn, t } = useI18n();
+  const isTouch = useIsTouchDevice();
   const [category, setCategory] = useState<FilterTabId>('all');
   const [query, setQuery] = useState<string>('');
   const [pinnedIds, setPinnedIds] = useState<string[]>(loadFavorites);
@@ -462,10 +464,15 @@ export function FormulasView({
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             {category === 'pinned' && !query.trim()
-              ? t(
-                  'Bấm biểu tượng dấu trang ở góc phải mỗi thẻ để lưu lại công thức thường dùng.',
-                  'Click the bookmark icon on any card to save formulas you use often.',
-                )
+              ? isTouch
+                ? t(
+                    'Chạm biểu tượng dấu trang ở góc phải mỗi thẻ để lưu lại công thức thường dùng.',
+                    'Tap the bookmark icon on any card to save formulas you use often.',
+                  )
+                : t(
+                    'Bấm biểu tượng dấu trang ở góc phải mỗi thẻ để lưu lại công thức thường dùng.',
+                    'Click the bookmark icon on any card to save formulas you use often.',
+                  )
               : t(
                   'Thử gõ không dấu (vd: hieu suat, nong do, do tan) hoặc chọn mục Tất cả.',
                   'Try searching for yield, molarity, dilution, pH, or select All.',

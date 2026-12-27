@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { getStateLabel } from '../i18n/appendixEn';
 import { useI18n } from '../i18n/I18nContext';
+import { useIsTouchDevice } from '../hooks/useIsTouchDevice';
 import type { TemperatureUnit } from '../types/chemistry';
 import {
   clampPressureAtm,
@@ -89,6 +90,7 @@ export function TemperaturePressureDeck({
   stateCounts,
 }: TemperaturePressureDeckProps) {
   const { lang, isEn, t } = useI18n();
+  const isTouch = useIsTouchDevice();
   const [stepSize, setStepSize] = useState<1 | 10>(1);
   const [tempDraft, setTempDraft] = useState<string>(() =>
     getNumericDisplayForUnit(temperatureC, temperatureUnit),
@@ -264,14 +266,22 @@ export function TemperaturePressureDeck({
             <button
               type="button"
               onClick={(ev) => nudgeTemp(-1, ev.shiftKey)}
-              aria-label={t(
-                `Giảm nhiệt độ ${stepSize}${unitSymbol} (giữ Shift để giảm ${stepSize * 10}${unitSymbol})`,
-                `Decrease temperature by ${stepSize}${unitSymbol} (Shift: −${stepSize * 10}${unitSymbol})`,
-              )}
-              title={t(
-                `Giảm ${stepSize}${unitSymbol} · Giữ Shift: −${stepSize * 10}${unitSymbol}`,
-                `−${stepSize}${unitSymbol} · Hold Shift: −${stepSize * 10}${unitSymbol}`,
-              )}
+              aria-label={
+                isTouch
+                  ? t(`Giảm nhiệt độ ${stepSize}${unitSymbol}`, `Decrease temperature by ${stepSize}${unitSymbol}`)
+                  : t(
+                      `Giảm nhiệt độ ${stepSize}${unitSymbol} (giữ Shift để giảm ${stepSize * 10}${unitSymbol})`,
+                      `Decrease temperature by ${stepSize}${unitSymbol} (Shift: −${stepSize * 10}${unitSymbol})`,
+                    )
+              }
+              title={
+                isTouch
+                  ? t(`Giảm ${stepSize}${unitSymbol}`, `−${stepSize}${unitSymbol}`)
+                  : t(
+                      `Giảm ${stepSize}${unitSymbol} · Giữ Shift: −${stepSize * 10}${unitSymbol}`,
+                      `−${stepSize}${unitSymbol} · Hold Shift: −${stepSize * 10}${unitSymbol}`,
+                    )
+              }
               className="glass-tonal flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl text-slate-700 transition-colors hover:bg-white/85 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               <Minus className="h-3.5 w-3.5" />
@@ -354,14 +364,22 @@ export function TemperaturePressureDeck({
             <button
               type="button"
               onClick={(ev) => nudgeTemp(1, ev.shiftKey)}
-              aria-label={t(
-                `Tăng nhiệt độ ${stepSize}${unitSymbol} (giữ Shift để tăng ${stepSize * 10}${unitSymbol})`,
-                `Increase temperature by ${stepSize}${unitSymbol} (Shift: +${stepSize * 10}${unitSymbol})`,
-              )}
-              title={t(
-                `Tăng ${stepSize}${unitSymbol} · Giữ Shift: +${stepSize * 10}${unitSymbol}`,
-                `+${stepSize}${unitSymbol} · Hold Shift: +${stepSize * 10}${unitSymbol}`,
-              )}
+              aria-label={
+                isTouch
+                  ? t(`Tăng nhiệt độ ${stepSize}${unitSymbol}`, `Increase temperature by ${stepSize}${unitSymbol}`)
+                  : t(
+                      `Tăng nhiệt độ ${stepSize}${unitSymbol} (giữ Shift để tăng ${stepSize * 10}${unitSymbol})`,
+                      `Increase temperature by ${stepSize}${unitSymbol} (Shift: +${stepSize * 10}${unitSymbol})`,
+                    )
+              }
+              title={
+                isTouch
+                  ? t(`Tăng ${stepSize}${unitSymbol}`, `+${stepSize}${unitSymbol}`)
+                  : t(
+                      `Tăng ${stepSize}${unitSymbol} · Giữ Shift: +${stepSize * 10}${unitSymbol}`,
+                      `+${stepSize}${unitSymbol} · Hold Shift: +${stepSize * 10}${unitSymbol}`,
+                    )
+              }
               className="glass-tonal flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl text-slate-700 transition-colors hover:bg-white/85 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -781,15 +799,25 @@ export function TemperaturePressureDeck({
             )
           ) : isEn ? (
             <>
-              Standard 1 atm (101.325 kPa) matching reference data. Hold{' '}
-              <kbd className="font-mono font-semibold text-slate-700 dark:text-slate-200">Shift</kbd>{' '}
-              with −/+ or ↑/↓ to step ×10.
+              Standard 1 atm (101.325 kPa) matching reference data.
+              {!isTouch && (
+                <>
+                  {' '}Hold{' '}
+                  <kbd className="font-mono font-semibold text-slate-700 dark:text-slate-200">Shift</kbd>{' '}
+                  with −/+ or ↑/↓ to step ×10.
+                </>
+              )}
             </>
           ) : (
             <>
-              Áp suất chuẩn 1 atm (101,325 kPa) khớp bảng gốc. Giữ{' '}
-              <kbd className="font-mono font-semibold text-slate-700 dark:text-slate-200">Shift</kbd>{' '}
-              khi bấm −/+ hoặc ↑/↓ để nhích ×10.
+              Áp suất chuẩn 1 atm (101,325 kPa) khớp bảng gốc.
+              {!isTouch && (
+                <>
+                  {' '}Giữ{' '}
+                  <kbd className="font-mono font-semibold text-slate-700 dark:text-slate-200">Shift</kbd>{' '}
+                  khi bấm −/+ hoặc ↑/↓ để nhích ×10.
+                </>
+              )}
             </>
           )}
         </p>

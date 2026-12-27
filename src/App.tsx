@@ -17,6 +17,10 @@ import { ELEMENT_BY_Z } from './data/elements';
 import { DEFAULT_PALETTE_ID, isValidPaletteId } from './data/palettes';
 import type { FormulaActionTarget } from './data/formulas';
 import {
+  getNativeSafeAreaInsets,
+  syncNativeStatusBarStyle,
+} from './utils/platform';
+import {
   loadPrintPreferences,
   savePrintPreferences,
   type PrintPreferences,
@@ -202,7 +206,23 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const insets = getNativeSafeAreaInsets();
+    if (!insets) return;
+    if (insets.topDp > 0) {
+      document.documentElement.style.setProperty('--native-safe-top', `${insets.topDp}px`);
+    }
+    if (insets.bottomDp > 0) {
+      document.documentElement.style.setProperty('--native-safe-bottom', `${insets.bottomDp}px`);
+    }
+  }, []);
+
+  useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
+    syncNativeStatusBarStyle(isDark);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', isDark ? '#0b1120' : '#0f766e');
+    }
     try {
       window.localStorage.setItem('pt-theme-mode', themeMode);
       window.localStorage.setItem('pt-theme', isDark ? 'dark' : 'light');
@@ -369,9 +389,9 @@ export default function App() {
   return (
     <>
       <div className="screen-only min-h-screen">
-      {/* Strict 3-zone Liquid Glass Top Bar */}
-      <header className="no-print sticky top-0 z-40 px-3 safe-pt-header sm:px-5">
-        <div className="glass-panel mx-auto max-w-[1440px] rounded-2xl px-3 py-2 sm:px-5 sm:py-2.5">
+      {/* Full-bleed Liquid Glass Top Bar (fills seamlessly behind status bar) */}
+      <header className="glass-header no-print sticky top-0 z-40 w-full safe-pt-header">
+        <div className="mx-auto max-w-[1440px] px-3 pt-2.5 pb-2 sm:px-5 sm:py-2.5">
           <div className="flex items-center justify-between gap-2 sm:gap-8">
             {/* Zone 1: Periodic-tile brand emblem + ChemAtlas wordmark */}
             <button

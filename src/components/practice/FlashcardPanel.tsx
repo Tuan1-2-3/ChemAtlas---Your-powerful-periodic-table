@@ -1,6 +1,7 @@
 import { ArrowLeft, ArrowRight, Check, ExternalLink, RotateCw } from 'lucide-react';
 import { getCategoryLabel } from '../../i18n/appendixEn';
 import { useI18n } from '../../i18n/I18nContext';
+import { useIsTouchDevice } from '../../hooks/useIsTouchDevice';
 import type { ChemicalElement } from '../../types/chemistry';
 import type { QuizScope } from '../../utils/practice';
 import { type FlashcardState, SCOPE_OPTIONS } from './types';
@@ -43,6 +44,7 @@ export function FlashcardPanel({
   onOpenElement,
 }: FlashcardPanelProps) {
   const { lang, isEn, t } = useI18n();
+  const isTouch = useIsTouchDevice();
 
   return (
     <section className="glass-panel rounded-3xl p-4 sm:p-6">
@@ -126,20 +128,22 @@ export function FlashcardPanel({
               </strong>{' '}
               / {deckLength}
             </span>
-            <span>
-              {t('Phím tắt:', 'Keys:')}{' '}
-              <kbd className="glass-tonal rounded px-1.5 py-0.5 font-mono text-[10.5px] font-bold">
-                Space
-              </kbd>{' '}
-              {t('lật', 'flip')} ·{' '}
-              <kbd className="glass-tonal rounded px-1.5 py-0.5 font-mono text-[10.5px] font-bold">
-                ←
-              </kbd>{' '}
-              <kbd className="glass-tonal rounded px-1.5 py-0.5 font-mono text-[10.5px] font-bold">
-                →
-              </kbd>{' '}
-              {t('chuyển thẻ', 'navigate')}
-            </span>
+            {!isTouch && (
+              <span>
+                {t('Phím tắt:', 'Keys:')}{' '}
+                <kbd className="glass-tonal rounded px-1.5 py-0.5 font-mono text-[10.5px] font-bold">
+                  Space
+                </kbd>{' '}
+                {t('lật', 'flip')} ·{' '}
+                <kbd className="glass-tonal rounded px-1.5 py-0.5 font-mono text-[10.5px] font-bold">
+                  ←
+                </kbd>{' '}
+                <kbd className="glass-tonal rounded px-1.5 py-0.5 font-mono text-[10.5px] font-bold">
+                  →
+                </kbd>{' '}
+                {t('chuyển thẻ', 'navigate')}
+              </span>
+            )}
           </div>
 
           <div
@@ -181,10 +185,12 @@ export function FlashcardPanel({
                   </div>
                 )}
                 <div className="mt-5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                  {t(
-                    'Bấm vào thẻ hoặc nhấn Space để lật xem đáp án',
-                    'Click the card or press Space to reveal the answer',
-                  )}
+                  {isTouch
+                    ? t('Chạm vào thẻ để lật xem đáp án', 'Tap the card to reveal the answer')
+                    : t(
+                        'Bấm vào thẻ hoặc nhấn Space để lật xem đáp án',
+                        'Click the card or press Space to reveal the answer',
+                      )}
                 </div>
               </div>
 

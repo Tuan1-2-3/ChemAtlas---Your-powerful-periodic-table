@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import { ELEMENT_BY_Z } from '../../data/elements';
 import { useI18n } from '../../i18n/I18nContext';
+import { useIsTouchDevice } from '../../hooks/useIsTouchDevice';
 import type { BalanceResult, ConservationTerm } from '../../utils/balancer';
 
 function formatChargeValue(val: number): string {
@@ -33,6 +34,7 @@ export function BalancerConservationTable({
   onOpenElement,
 }: BalancerConservationTableProps) {
   const { isEn, t } = useI18n();
+  const isTouch = useIsTouchDevice();
 
   return (
     <section className="glass-panel rounded-3xl p-5 lg:col-span-7">
@@ -42,7 +44,9 @@ export function BalancerConservationTable({
           {result.ok && result.isIonic ? t('& điện tích', '& Charge') : ''}
         </h2>
         <span className="text-xs text-slate-500 dark:text-slate-400">
-          {t('Bấm ký hiệu để mở mô hình Bohr', 'Click symbol to open Bohr model')}
+          {isTouch
+            ? t('Chạm ký hiệu để mở mô hình Bohr', 'Tap symbol to open Bohr model')
+            : t('Bấm ký hiệu để mở mô hình Bohr', 'Click symbol to open Bohr model')}
         </span>
       </div>
 
