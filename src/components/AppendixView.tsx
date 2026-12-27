@@ -181,26 +181,28 @@ export function AppendixView({
             </span>
           </div>
 
-          <div className="soft-scroll mt-3.5 overflow-x-auto pb-1">
+          <div className="soft-scroll mt-2.5 overflow-x-auto px-1 py-2">
             <div className="flex min-w-[680px] items-center gap-1.5">
               {ACTIVITY_SERIES.map((metal) => {
                 const active = selectedMetal === metal.symbol;
                 const tierClass =
                   metal.tier === 'hi'
-                    ? 'border-rose-300/85 bg-rose-100/85 text-rose-950 dark:border-rose-400/40 dark:bg-rose-500/20 dark:text-rose-100'
+                    ? `${active ? 'border-[var(--accent-primary)]' : 'border-rose-300/85 dark:border-rose-400/40'} bg-rose-100/85 text-rose-950 dark:bg-rose-500/20 dark:text-rose-100`
                     : metal.tier === 'md'
-                      ? 'border-amber-300/85 bg-amber-100/85 text-amber-950 dark:border-amber-300/40 dark:bg-amber-400/20 dark:text-amber-100'
+                      ? `${active ? 'border-[var(--accent-primary)]' : 'border-amber-300/85 dark:border-amber-300/40'} bg-amber-100/85 text-amber-950 dark:bg-amber-400/20 dark:text-amber-100`
                       : metal.tier === 'hyd'
-                        ? 'border-sky-400/85 bg-sky-100/90 text-sky-950 dark:border-sky-400/45 dark:bg-sky-500/25 dark:text-sky-100'
-                        : 'border-slate-300/85 bg-slate-200/75 text-slate-800 dark:border-slate-600 dark:bg-slate-700/50 dark:text-slate-200';
+                        ? `${active ? 'border-[var(--accent-primary)]' : 'border-sky-400/85 dark:border-sky-400/45'} bg-sky-100/90 text-sky-950 dark:bg-sky-500/25 dark:text-sky-100`
+                        : `${active ? 'border-[var(--accent-primary)]' : 'border-slate-300/85 dark:border-slate-600'} bg-slate-200/75 text-slate-800 dark:bg-slate-700/50 dark:text-slate-200`;
                 return (
                   <button
                     key={metal.symbol}
                     type="button"
                     aria-pressed={active}
                     onClick={() => setSelectedMetal(metal.symbol)}
-                    className={`flex h-11 flex-1 cursor-pointer items-center justify-center rounded-xl border font-mono text-sm font-extrabold transition-all ${tierClass} ${
-                      active ? 'accent-inset-ring shadow-sm -translate-y-0.5' : 'hover:opacity-90'
+                    className={`flex h-11 flex-1 cursor-pointer items-center justify-center rounded-xl border font-mono text-sm font-bold transition-all ${tierClass} ${
+                      active
+                        ? 'ring-1 ring-[var(--accent-primary)] shadow-sm -translate-y-0.5'
+                        : 'hover:opacity-90'
                     }`}
                   >
                     {metal.display}
@@ -302,7 +304,7 @@ export function AppendixView({
             </div>
           </div>
 
-          <div className="soft-scroll mt-3 overflow-x-auto">
+          <div className="soft-scroll mt-3 overflow-x-auto p-0.5">
             <table className="w-full min-w-[640px] border-separate border-spacing-[2px] text-center font-mono text-[11px]">
               <thead>
                 <tr>
