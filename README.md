@@ -9,6 +9,7 @@
 [![Capacitor](https://img.shields.io/badge/Capacitor-Android-119EFF?logo=capacitor&logoColor=white)](https://capacitorjs.com/)
 [![KaTeX](https://img.shields.io/badge/KaTeX-Math-329894)](https://katex.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
+[![Open Source](https://img.shields.io/badge/Open_Source-Welcome-10B981?logo=opensourceinitiative&logoColor=white)](#tieng-viet)
 
 **[Bản dùng thử / Live Demo](https://ais-pre-fccc5vbo6icq4nmobumdaf-235068652214.asia-east1.run.app)** · **[Hướng dẫn Android (APK/AAB)](./ANDROID_APP_GUIDE.md)**
 
@@ -19,7 +20,7 @@
 <a id="tieng-viet"></a>
 ## Tiếng Việt
 
-**ChemAtlas** là ứng dụng web (PWA) và di động Android giúp tra cứu bảng tuần hoàn 118 nguyên tố, cân bằng phương trình hóa học, tính toán theo phương trình (theo đúng trạng thái rắn/lỏng/khí/ion), ôn luyện công thức và trắc nghiệm. Thiết kế theo phong cách **Material You kết hợp Liquid Glass**, chuẩn dữ liệu **IUPAC / CIAAW 2024** và chương trình **GDPT 2018**.
+**ChemAtlas** là dự án **mã nguồn mở (open-source)** dưới giấy phép **MIT**, phát triển dưới dạng ứng dụng web (PWA) và di động Android giúp tra cứu bảng tuần hoàn 118 nguyên tố, cân bằng phương trình hóa học, tính toán theo phương trình (theo đúng trạng thái rắn/lỏng/khí/ion), ôn luyện công thức và trắc nghiệm. Thiết kế theo phong cách **Material You kết hợp Liquid Glass**, chuẩn dữ liệu **IUPAC / CIAAW 2024** và chương trình **GDPT 2018**.
 
 Toàn bộ tính năng cốt lõi (dữ liệu 118 nguyên tố, font tiếng Việt & KaTeX offline, tính toán, cân bằng, phụ lục, flashcard và trắc nghiệm cơ bản) hoạt động **100% không cần mạng**.
 
@@ -93,7 +94,7 @@ Dự án đã cấu hình sẵn `capacitor.config.json` (ID: `app.chematlas.peri
 
 ### Đóng góp (Contributing)
 
-Mọi đóng góp về dữ liệu khoa học, sửa lỗi tính toán, bản dịch tiếng Việt/Anh hay tối ưu giao diện đều được hoan nghênh:
+ChemAtlas là dự án **mã nguồn mở hoàn toàn (MIT)** — bạn cứ **thoải mái fork, sử dụng, tùy biến, chia sẻ hoặc mở Pull Request** mà không cần ngại gì cả. Mọi đóng góp về dữ liệu khoa học, sửa lỗi tính toán, bản dịch tiếng Việt/Anh hay tối ưu giao diện đều rất được hoan nghênh:
 
 1. **Fork** kho mã nguồn này.
 2. Tạo nhánh mới (`git checkout -b feat/ten-tinh-nang`).
@@ -107,14 +108,14 @@ Mọi đóng góp về dữ liệu khoa học, sửa lỗi tính toán, bản d�
 
 ### Giấy phép
 
-Phát hành theo [Giấy phép MIT](./LICENSE).
+Phát hành theo [Giấy phép MIT](./LICENSE) — tự do sử dụng, chỉnh sửa, fork và phân phối lại (chỉ cần giữ lại thông báo bản quyền).
 
 ---
 
 <a id="english"></a>
 ## English
 
-**ChemAtlas** is a bilingual Progressive Web App (PWA) and Android application for exploring the 118-element periodic table, balancing chemical equations (including ionic equations), performing state-aware stoichiometry, calculating solution quantities, reviewing KaTeX formulas, and practicing with quizzes. Designed with **Material You + Liquid Glass** aesthetics, following **IUPAC / CIAAW 2024** standards and Vietnam's **GDPT 2018** curriculum.
+**ChemAtlas** is a free and **open-source** project (MIT License) available as a bilingual Progressive Web App (PWA) and Android app for exploring the 118-element periodic table, balancing chemical equations (including ionic equations), performing state-aware stoichiometry, calculating solution quantities, reviewing KaTeX formulas, and practicing with quizzes. Designed with **Material You + Liquid Glass** aesthetics, following **IUPAC / CIAAW 2024** standards and Vietnam's **GDPT 2018** curriculum.
 
 All core features (118-element dataset, offline Vietnamese & math fonts, stoichiometry, balancing, calculators, appendices, flashcards, and standard quizzes) work **100% offline**.
 
@@ -188,7 +189,7 @@ The repository includes `capacitor.config.json` (`app.chematlas.periodic`) and a
 
 ### Contributing
 
-Contributions—scientific data fixes, calculation improvements, VI/EN translations, or UI polish—are welcome:
+ChemAtlas is **100% open-source (MIT)** — feel completely free to **fork, use, customize, redistribute, or open a Pull Request**. Contributions of all sizes—scientific data fixes, calculation improvements, VI/EN translations, or UI polish—are warmly welcome:
 
 1. **Fork** the repository.
 2. Create a feature branch (`git checkout -b feat/your-feature`).
@@ -202,4 +203,4 @@ Contributions—scientific data fixes, calculation improvements, VI/EN translati
 
 ### License
 
-Distributed under the [MIT License](./LICENSE).
+Distributed under the [MIT License](./LICENSE) — free to use, modify, fork, and redistribute (just keep the copyright notice).
