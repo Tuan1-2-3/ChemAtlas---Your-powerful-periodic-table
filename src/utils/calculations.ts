@@ -7,17 +7,78 @@ import {
 } from './balancer';
 
 export const AVOGADRO_CONSTANT = 6.02214076e23;
+export const IDEAL_GAS_CONSTANT_ATM = 0.082057366; // L·atm/(mol·K)
 export const MOLAR_VOLUME_DKC = 24.79; // 25°C, 1 bar (GDPT 2018)
 export const MOLAR_VOLUME_DKTC = 22.4; // 0°C, 1 atm (chương trình cũ)
+export const STOICH_TEMP_MIN_C = -200;
+export const STOICH_TEMP_MAX_C = 1000;
+export const STOICH_PRESSURE_MIN_ATM = 0.01;
+export const STOICH_PRESSURE_MAX_ATM = 100;
 
-export type GasConditionMode = 'dkc' | 'dktc';
+export type GasConditionMode = 'dkc' | 'dktc' | 'custom';
 export type CalcLang = 'vi' | 'en';
 
-export function getMolarVolume(mode: GasConditionMode): number {
-  return mode === 'dkc' ? MOLAR_VOLUME_DKC : MOLAR_VOLUME_DKTC;
+export interface CustomGasCondition {
+  tempC: number;
+  pressureAtm: number;
 }
 
-export function getGasConditionLabel(mode: GasConditionMode, lang: CalcLang = 'vi'): string {
+export interface NonIdealGasWarning {
+  isHighPressure: boolean;
+  isLowTemp: boolean;
+  showWarning: boolean;
+}
+
+export function clampStoichTempC(tempC: number): number {
+  if (!Number.isFinite(tempC)) return 25;
+  return Math.max(STOICH_TEMP_MIN_C, Math.min(STOICH_TEMP_MAX_C, tempC));
+}
+
+export function clampStoichPressureAtm(pressureAtm: number): number {
+  if (!Number.isFinite(pressureAtm) || pressureAtm <= 0) return 1;
+  return Math.max(STOICH_PRESSURE_MIN_ATM, Math.min(STOICH_PRESSURE_MAX_ATM, pressureAtm));
+}
+
+export function computeIdealMolarVolume(tempC: number, pressureAtm: number): number {
+  const tK = clampStoichTempC(tempC) + 273.15;
+  const p = clampStoichPressureAtm(pressureAtm);
+  return (IDEAL_GAS_CONSTANT_ATM * tK) / p;
+}
+
+export function isNonIdealGasCondition(
+  tempC: number,
+  pressureAtm: number,
+): NonIdealGasWarning {
+  const t = clampStoichTempC(tempC);
+  const p = clampStoichPressureAtm(pressureAtm);
+  const isHighPressure = p >= 10;
+  const isLowTemp = t <= -100;
+  return { isHighPressure, isLowTemp, showWarning: isHighPressure || isLowTemp };
+}
+
+export function getMolarVolume(
+  mode: GasConditionMode,
+  custom?: CustomGasCondition,
+): number {
+  if (mode === 'dkc') return MOLAR_VOLUME_DKC;
+  if (mode === 'dktc') return MOLAR_VOLUME_DKTC;
+  return computeIdealMolarVolume(custom?.tempC ?? 25, custom?.pressureAtm ?? 1);
+}
+
+export function getGasConditionLabel(
+  mode: GasConditionMode,
+  lang: CalcLang = 'vi',
+  custom?: CustomGasCondition,
+): string {
+  if (mode === 'custom') {
+    const t = clampStoichTempC(custom?.tempC ?? 25);
+    const p = clampStoichPressureAtm(custom?.pressureAtm ?? 1);
+    const vm = computeIdealMolarVolume(t, p);
+    const fmt = (n: number, d: number) => formatChemNumber(n, d, lang);
+    return lang === 'en'
+      ? `Custom (${fmt(t, 1)}°C, ${fmt(p, 3)} atm · Vₘ = ${fmt(vm, 2)} L/mol)`
+      : `Tùy chỉnh (${fmt(t, 1)}°C, ${fmt(p, 3)} atm · Vₘ = ${fmt(vm, 2)} L/mol)`;
+  }
   if (lang === 'en') {
     return mode === 'dkc'
       ? 'SATP (25°C, 1 bar · Vₘ = 24.79 L/mol)'
@@ -218,8 +279,41 @@ export function localizeDecimal(raw: string, lang: CalcLang): string {
   return lang === 'en' ? raw.replace(',', '.') : raw.replace('.', ',');
 }
 
-export type StoichUnit = 'mol' | 'g' | 'L';
+export type StoichUnit = 'mol' | 'g' | 'L' | 'mL_density' | 'L_solution';
 export type StoichMode = 'single' | 'limiting';
+
+export type SpeciesPhase =
+  | 'gas'
+  | 'solid'
+  | 'liquid'
+  | 'aqueous'
+  | 'ion'
+  | 'electron'
+  | 'unknown';
+
+export type VolumeFormulaKind = 'gas' | 'density' | 'solution' | 'none';
+
+export interface SpeciesPhaseInfo {
+  phase: SpeciesPhase;
+  defaultDensity: number | null; // g/cm³ (g/mL) for pure solids/liquids
+  fromExplicitTag: boolean;
+}
+
+export interface StoichVolumeOverride {
+  density?: string; // g/cm³ (for V = m / D)
+  molarity?: string; // mol/L (for V = n / Cₘ)
+}
+
+export interface StoichVolumeResult {
+  value: number | null;
+  unit: 'L' | 'mL' | null;
+  kind: VolumeFormulaKind;
+  mL: number | null;
+  liters: number | null;
+  densityUsed: number | null;
+  molarityUsed: number | null;
+  isCustomOverride: boolean;
+}
 
 export interface StoichInputValue {
   value: string;
@@ -234,11 +328,14 @@ export interface StoichRowResult {
   tokens: FormulaToken[];
   molarMass: number | null;
   isElectron: boolean;
+  phase: SpeciesPhase;
+  phaseInfo: SpeciesPhaseInfo;
   inputMoles: number | null;
   reactedMoles: number;
   finalMoles: number;
   finalMass: number | null;
   finalGasVolume: number | null;
+  volume: StoichVolumeResult;
   status: 'limiting' | 'excess' | 'exact' | 'produced' | 'given' | 'neutral';
   excessMoles: number;
 }
@@ -259,11 +356,337 @@ export type StoichResult =
       error: string;
     };
 
+const AMBIENT_GAS_FORMULAS = new Set<string>([
+  'H2',
+  'O2',
+  'O3',
+  'N2',
+  'F2',
+  'Cl2',
+  'He',
+  'Ne',
+  'Ar',
+  'Kr',
+  'Xe',
+  'Rn',
+  'CO',
+  'CO2',
+  'SO2',
+  'NO',
+  'NO2',
+  'N2O',
+  'NH3',
+  'H2S',
+  'HCl',
+  'HBr',
+  'HI',
+  'HF',
+  'PH3',
+  'SiH4',
+  'AsH3',
+  'BF3',
+  'BCl3',
+  'SF6',
+  'CF4',
+  'COCl2',
+  'HCN',
+  'NOCl',
+  'ClO2',
+  'F2O',
+  'CH4',
+  'C2H6',
+  'C2H4',
+  'C2H2',
+  'C3H8',
+  'C3H6',
+  'C3H4',
+  'C4H10',
+  'C4H8',
+  'C4H6',
+  'CH3Cl',
+  'CH3F',
+  'CH3Br',
+  'C2H5Cl',
+  'CH3OCH3',
+  'CH2O',
+]);
+
+const KNOWN_LIQUID_DENSITIES: Record<string, number> = {
+  H2O: 1.0,
+  H2O2: 1.45,
+  H2SO4: 1.84,
+  HNO3: 1.51,
+  CH3COOH: 1.049,
+  HCOOH: 1.22,
+  C2H5OH: 0.789,
+  CH3CH2OH: 0.789,
+  CH3OH: 0.792,
+  C6H6: 0.876,
+  CCl4: 1.594,
+  CHCl3: 1.489,
+  CS2: 1.26,
+  C6H5CH3: 0.867,
+  C6H14: 0.659,
+  C6H12: 0.779,
+};
+
+const KNOWN_SOLID_DENSITIES: Record<string, number> = {
+  NaCl: 2.165,
+  KCl: 1.984,
+  CaCO3: 2.71,
+  CaO: 3.34,
+  'Ca(OH)2': 2.21,
+  NaOH: 2.13,
+  KOH: 2.044,
+  MgO: 3.58,
+  'Mg(OH)2': 2.34,
+  Al2O3: 3.95,
+  'Al(OH)3': 2.42,
+  SiO2: 2.65,
+  Fe3O4: 5.17,
+  Fe2O3: 5.24,
+  FeO: 5.74,
+  FeS: 4.84,
+  FeS2: 5.01,
+  'Fe(OH)3': 3.4,
+  'Fe(OH)2': 3.4,
+  CuO: 6.31,
+  Cu2O: 6.0,
+  CuSO4: 3.6,
+  'CuSO4·5H2O': 2.286,
+  ZnO: 5.61,
+  AgCl: 5.56,
+  AgBr: 6.47,
+  AgI: 5.68,
+  BaSO4: 4.49,
+  PbO: 9.53,
+  MnO2: 5.03,
+  KMnO4: 2.703,
+  K2Cr2O7: 2.676,
+  KClO3: 2.32,
+  Na2CO3: 2.54,
+  NaHCO3: 2.2,
+  KHCO3: 2.17,
+  K2CO3: 2.43,
+  NH4Cl: 1.527,
+  NH4NO3: 1.72,
+  P2O5: 2.39,
+  P4O10: 2.39,
+  C6H12O6: 1.54,
+  C12H22O11: 1.587,
+};
+
+function getFormulaLookupKey(body: string): string {
+  return normalizeFormulaInput(body).replace(/\s+/g, '');
+}
+
+function getElementDensityIfPure(sp: BalancedSpecies): { phase: SpeciesPhase; density: number | null } | null {
+  if (sp.isElectron || sp.charge !== 0) return null;
+  const entries = Object.entries(sp.counts);
+  if (entries.length !== 1) return null;
+  const sym = entries[0][0];
+  const el = ELEMENT_BY_SYMBOL.get(sym);
+  if (!el) return null;
+  const density = el.densityUnit === 'g/cm³' && el.densityNum !== null && el.densityNum > 0 ? el.densityNum : null;
+  if (el.state25 === 'k') return { phase: 'gas', density: null };
+  if (el.state25 === 'l') return { phase: 'liquid', density };
+  if (el.state25 === 'r') return { phase: 'solid', density };
+  return { phase: 'unknown', density };
+}
+
+function lookupKnownDensity(sp: BalancedSpecies, filter?: 'liquid' | 'solid'): number | null {
+  const key = getFormulaLookupKey(sp.body);
+  if (filter === 'liquid') {
+    if (key in KNOWN_LIQUID_DENSITIES) return KNOWN_LIQUID_DENSITIES[key];
+    const elInfo = getElementDensityIfPure(sp);
+    if (elInfo && elInfo.phase === 'liquid') return elInfo.density;
+    return null;
+  }
+  if (filter === 'solid') {
+    if (key in KNOWN_SOLID_DENSITIES) return KNOWN_SOLID_DENSITIES[key];
+    const elInfo = getElementDensityIfPure(sp);
+    if (elInfo && elInfo.phase === 'solid') return elInfo.density;
+    return null;
+  }
+  if (key in KNOWN_LIQUID_DENSITIES) return KNOWN_LIQUID_DENSITIES[key];
+  if (key in KNOWN_SOLID_DENSITIES) return KNOWN_SOLID_DENSITIES[key];
+  const elInfo = getElementDensityIfPure(sp);
+  return elInfo?.density ?? null;
+}
+
+/**
+ * Determine species physical phase at standard ambient conditions (25°C, 1 bar),
+ * honoring explicit state annotations (s/r, l, g/k, aq/dd) first.
+ */
+export function classifySpeciesPhase(sp: BalancedSpecies): SpeciesPhaseInfo {
+  if (sp.isElectron) {
+    return { phase: 'electron', defaultDensity: null, fromExplicitTag: false };
+  }
+
+  // Explicit state tags always override ambient heuristics
+  if (sp.stateTag === 'g') {
+    return { phase: 'gas', defaultDensity: null, fromExplicitTag: true };
+  }
+  if (sp.stateTag === 'aq') {
+    return { phase: 'aqueous', defaultDensity: null, fromExplicitTag: true };
+  }
+  if (sp.stateTag === 'l') {
+    return {
+      phase: 'liquid',
+      defaultDensity: sp.charge === 0 ? lookupKnownDensity(sp, 'liquid') : null,
+      fromExplicitTag: true,
+    };
+  }
+  if (sp.stateTag === 's') {
+    return {
+      phase: 'solid',
+      defaultDensity: sp.charge === 0 ? lookupKnownDensity(sp, 'solid') : null,
+      fromExplicitTag: true,
+    };
+  }
+
+  if (sp.charge !== 0) {
+    return { phase: 'ion', defaultDensity: null, fromExplicitTag: false };
+  }
+
+  const key = getFormulaLookupKey(sp.body);
+  if (AMBIENT_GAS_FORMULAS.has(key)) {
+    return { phase: 'gas', defaultDensity: null, fromExplicitTag: false };
+  }
+  if (key in KNOWN_LIQUID_DENSITIES) {
+    return { phase: 'liquid', defaultDensity: KNOWN_LIQUID_DENSITIES[key], fromExplicitTag: false };
+  }
+  if (key in KNOWN_SOLID_DENSITIES) {
+    return { phase: 'solid', defaultDensity: KNOWN_SOLID_DENSITIES[key], fromExplicitTag: false };
+  }
+
+  const elInfo = getElementDensityIfPure(sp);
+  if (elInfo) {
+    return { phase: elInfo.phase, defaultDensity: elInfo.density, fromExplicitTag: false };
+  }
+
+  return { phase: 'unknown', defaultDensity: null, fromExplicitTag: false };
+}
+
+function parsePositiveOverride(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const trimmed = raw.trim().replace(',', '.');
+  if (!trimmed) return null;
+  const num = Number(trimmed);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return num;
+}
+
+export function getEffectiveDensity(
+  phaseInfo: SpeciesPhaseInfo,
+  override?: StoichVolumeOverride,
+): { value: number | null; isCustom: boolean } {
+  const custom = parsePositiveOverride(override?.density);
+  if (custom !== null) return { value: custom, isCustom: true };
+  if (phaseInfo.defaultDensity !== null && phaseInfo.defaultDensity > 0) {
+    return { value: phaseInfo.defaultDensity, isCustom: false };
+  }
+  return { value: null, isCustom: false };
+}
+
+export function getEffectiveMolarity(override?: StoichVolumeOverride): number | null {
+  return parsePositiveOverride(override?.molarity);
+}
+
+function computeRowVolume(
+  moles: number,
+  molarMass: number | null,
+  molarVolume: number,
+  phaseInfo: SpeciesPhaseInfo,
+  override?: StoichVolumeOverride,
+): StoichVolumeResult {
+  const empty: StoichVolumeResult = {
+    value: null,
+    unit: null,
+    kind: 'none',
+    mL: null,
+    liters: null,
+    densityUsed: null,
+    molarityUsed: null,
+    isCustomOverride: false,
+  };
+
+  if (phaseInfo.phase === 'electron') return empty;
+
+  const customMolarity = parsePositiveOverride(override?.molarity);
+  if (customMolarity !== null) {
+    const liters = moles / customMolarity;
+    const mL = liters * 1000;
+    const useML = liters > 0 && liters < 1;
+    return {
+      value: useML ? mL : liters,
+      unit: useML ? 'mL' : 'L',
+      kind: 'solution',
+      mL,
+      liters,
+      densityUsed: null,
+      molarityUsed: customMolarity,
+      isCustomOverride: true,
+    };
+  }
+
+  const customDensity = parsePositiveOverride(override?.density);
+  if (customDensity !== null && molarMass !== null && molarMass > 0) {
+    const mL = (moles * molarMass) / customDensity;
+    const liters = mL / 1000;
+    const useL = mL >= 1000;
+    return {
+      value: useL ? liters : mL,
+      unit: useL ? 'L' : 'mL',
+      kind: 'density',
+      mL,
+      liters,
+      densityUsed: customDensity,
+      molarityUsed: null,
+      isCustomOverride: true,
+    };
+  }
+
+  if (phaseInfo.phase === 'gas') {
+    const liters = moles * molarVolume;
+    return {
+      value: liters,
+      unit: 'L',
+      kind: 'gas',
+      mL: liters * 1000,
+      liters,
+      densityUsed: null,
+      molarityUsed: null,
+      isCustomOverride: false,
+    };
+  }
+
+  if (phaseInfo.defaultDensity !== null && phaseInfo.defaultDensity > 0 && molarMass !== null && molarMass > 0) {
+    const mL = (moles * molarMass) / phaseInfo.defaultDensity;
+    const liters = mL / 1000;
+    const useL = mL >= 1000;
+    return {
+      value: useL ? liters : mL,
+      unit: useL ? 'L' : 'mL',
+      kind: 'density',
+      mL,
+      liters,
+      densityUsed: phaseInfo.defaultDensity,
+      molarityUsed: null,
+      isCustomOverride: false,
+    };
+  }
+
+  return empty;
+}
+
 function convertToMoles(
   rawValue: number,
   unit: StoichUnit,
   molarMass: number | null,
   molarVolume: number,
+  phaseInfo: SpeciesPhaseInfo,
+  override: StoichVolumeOverride | undefined,
   lang: CalcLang = 'vi',
 ): { ok: true; moles: number } | { ok: false; error: string } {
   const isEn = lang === 'en';
@@ -276,7 +699,49 @@ function convertToMoles(
     };
   }
   if (unit === 'mol') return { ok: true, moles: rawValue };
-  if (unit === 'L') return { ok: true, moles: rawValue / molarVolume };
+  if (unit === 'L') {
+    if (phaseInfo.phase !== 'gas') {
+      return {
+        ok: false,
+        error: isEn
+          ? 'Gas volume (L) applies only to gaseous species. Use mol, g, mL (m/D), or solution L (Cₘ).'
+          : 'Đơn vị lít khí (L) chỉ áp dụng cho chất khí. Hãy dùng mol, g, mL (m/D) hoặc L dd (Cₘ).',
+      };
+    }
+    return { ok: true, moles: rawValue / molarVolume };
+  }
+  if (unit === 'mL_density') {
+    const { value: density } = getEffectiveDensity(phaseInfo, override);
+    if (density === null || density <= 0) {
+      return {
+        ok: false,
+        error: isEn
+          ? 'Enter a valid density D (g/cm³) before converting from mL.'
+          : 'Hãy nhập khối lượng riêng D (g/cm³) hợp lệ trước khi quy đổi từ mL.',
+      };
+    }
+    if (molarMass === null || molarMass <= 0) {
+      return {
+        ok: false,
+        error: isEn
+          ? 'Cannot convert volume via density without a molar mass.'
+          : 'Không thể quy đổi mL theo khối lượng riêng khi thiếu phân tử khối.',
+      };
+    }
+    return { ok: true, moles: (rawValue * density) / molarMass };
+  }
+  if (unit === 'L_solution') {
+    const molarity = getEffectiveMolarity(override);
+    if (molarity === null || molarity <= 0) {
+      return {
+        ok: false,
+        error: isEn
+          ? 'Enter a valid molarity Cₘ (mol/L) before converting from solution volume.'
+          : 'Hãy nhập nồng độ mol Cₘ (mol/L) hợp lệ trước khi quy đổi từ thể tích dung dịch.',
+      };
+    }
+    return { ok: true, moles: rawValue * molarity };
+  }
   if (molarMass === null || molarMass <= 0) {
     return {
       ok: false,
@@ -299,21 +764,67 @@ export function computeStoichiometry(
   inputs: Record<string, StoichInputValue>,
   selectedKey?: string,
   lang: CalcLang = 'vi',
+  volumeOverrides: Record<string, StoichVolumeOverride> = {},
+  customGas?: CustomGasCondition,
 ): StoichResult {
   const isEn = lang === 'en';
-  const molarVolume = getMolarVolume(gasCondition);
-  const allSpecies: Array<{ key: string; sp: BalancedSpecies; molarMass: number | null }> = [
-    ...balance.reactants.map((sp, i) => ({
-      key: getSpeciesKey(sp, i),
-      sp,
-      molarMass: getSpeciesMolarMass(sp),
-    })),
-    ...balance.products.map((sp, i) => ({
-      key: getSpeciesKey(sp, i),
-      sp,
-      molarMass: getSpeciesMolarMass(sp),
-    })),
+  const molarVolume = getMolarVolume(gasCondition, customGas);
+  const allSpecies: Array<{
+    key: string;
+    sp: BalancedSpecies;
+    molarMass: number | null;
+    phaseInfo: SpeciesPhaseInfo;
+    override?: StoichVolumeOverride;
+  }> = [
+    ...balance.reactants.map((sp, i) => {
+      const key = getSpeciesKey(sp, i);
+      return {
+        key,
+        sp,
+        molarMass: getSpeciesMolarMass(sp),
+        phaseInfo: classifySpeciesPhase(sp),
+        override: volumeOverrides[key],
+      };
+    }),
+    ...balance.products.map((sp, i) => {
+      const key = getSpeciesKey(sp, i);
+      return {
+        key,
+        sp,
+        molarMass: getSpeciesMolarMass(sp),
+        phaseInfo: classifySpeciesPhase(sp),
+        override: volumeOverrides[key],
+      };
+    }),
   ];
+
+  // Validate any user-supplied non-empty D / Cₘ override
+  for (const item of allSpecies) {
+    const ov = item.override;
+    if (!ov) continue;
+    if (ov.density && ov.density.trim() !== '') {
+      const parsedD = parsePositiveOverride(ov.density);
+      if (parsedD === null) {
+        return {
+          ok: false,
+          error: isEn
+            ? `Density D for ${item.sp.unicodeText} must be a positive number (g/cm³).`
+            : `Khối lượng riêng D của ${item.sp.unicodeText} phải là số dương (g/cm³).`,
+        };
+      }
+    }
+    if (ov.molarity && ov.molarity.trim() !== '') {
+      const parsedCm = parsePositiveOverride(ov.molarity);
+      if (parsedCm === null) {
+        return {
+          ok: false,
+          error: isEn
+            ? `Molarity Cₘ for ${item.sp.unicodeText} must be a positive number (mol/L).`
+            : `Nồng độ mol Cₘ của ${item.sp.unicodeText} phải là số dương (mol/L).`,
+        };
+      }
+    }
+  }
 
   const parseInput = (item: (typeof allSpecies)[number]) => {
     const raw = inputs[item.key];
@@ -330,7 +841,15 @@ export function computeStoichiometry(
           : `Giá trị của ${item.sp.unicodeText} không phải là số hợp lệ.`,
       };
     }
-    const conv = convertToMoles(num, raw.unit, item.molarMass, molarVolume, lang);
+    const conv = convertToMoles(
+      num,
+      raw.unit,
+      item.molarMass,
+      molarVolume,
+      item.phaseInfo,
+      item.override,
+      lang,
+    );
     if (!conv.ok) {
       return {
         provided: true as const,
@@ -357,8 +876,8 @@ export function computeStoichiometry(
       return {
         ok: false,
         error: isEn
-          ? `Enter moles, mass (g), or gas volume (L) for ${target.sp.unicodeText} to calculate.`
-          : `Nhập số mol, khối lượng (g) hoặc thể tích khí (L) của ${target.sp.unicodeText} để tính.`,
+          ? `Enter moles, mass (g), or valid volume for ${target.sp.unicodeText} to calculate.`
+          : `Nhập số mol, khối lượng (g) hoặc thể tích hợp lệ của ${target.sp.unicodeText} để tính.`,
       };
     }
     if (!parsed.ok) return { ok: false, error: parsed.error };
@@ -366,6 +885,7 @@ export function computeStoichiometry(
 
     const rows: StoichRowResult[] = allSpecies.map((item) => {
       const moles = extentXi * item.sp.coefficient;
+      const volume = computeRowVolume(moles, item.molarMass, molarVolume, item.phaseInfo, item.override);
       return {
         key: item.key,
         side: item.sp.side,
@@ -374,11 +894,14 @@ export function computeStoichiometry(
         tokens: item.sp.tokens,
         molarMass: item.molarMass,
         isElectron: item.sp.isElectron,
+        phase: item.phaseInfo.phase,
+        phaseInfo: item.phaseInfo,
         inputMoles: item.key === target.key ? parsed.moles : null,
         reactedMoles: moles,
         finalMoles: moles,
         finalMass: item.molarMass !== null ? moles * item.molarMass : null,
-        finalGasVolume: item.sp.isElectron ? null : moles * molarVolume,
+        finalGasVolume: volume.kind === 'gas' ? volume.liters : null,
+        volume,
         status: item.key === target.key ? 'given' : item.sp.side === 'right' ? 'produced' : 'neutral',
         excessMoles: 0,
       };
@@ -452,7 +975,8 @@ export function computeStoichiometry(
       }
     }
 
-    const displayMoles = item.sp.side === 'right' ? reactedMoles : reactedMoles;
+    const displayMoles = reactedMoles;
+    const volume = computeRowVolume(displayMoles, item.molarMass, molarVolume, item.phaseInfo, item.override);
     return {
       key: item.key,
       side: item.sp.side,
@@ -461,11 +985,14 @@ export function computeStoichiometry(
       tokens: item.sp.tokens,
       molarMass: item.molarMass,
       isElectron: item.sp.isElectron,
+      phase: item.phaseInfo.phase,
+      phaseInfo: item.phaseInfo,
       inputMoles,
       reactedMoles,
       finalMoles: displayMoles,
       finalMass: item.molarMass !== null ? displayMoles * item.molarMass : null,
-      finalGasVolume: item.sp.isElectron ? null : displayMoles * molarVolume,
+      finalGasVolume: volume.kind === 'gas' ? volume.liters : null,
+      volume,
       status,
       excessMoles,
     };

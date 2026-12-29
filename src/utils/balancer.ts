@@ -218,6 +218,8 @@ export type FormulaToken =
   | { kind: 'sub'; value: string }
   | { kind: 'sup'; value: string };
 
+export type SpeciesStateTag = 's' | 'l' | 'g' | 'aq';
+
 export interface ParsedSpecies {
   raw: string;
   body: string;
@@ -226,6 +228,7 @@ export interface ParsedSpecies {
   isElectron: boolean;
   tokens: FormulaToken[];
   unicodeText: string;
+  stateTag?: SpeciesStateTag;
 }
 
 export interface BalancedSpecies extends ParsedSpecies {
@@ -637,8 +640,17 @@ export function parseSpecies(
   let body = cleaned;
   let charge = 0;
 
-  // Strip state markers like (s), (l), (g), (aq), (r), (k), (dd) at the very end
-  body = body.replace(/\((s|l|g|aq|r|k|dd)\)$/i, '');
+  // Extract & strip state markers like (s), (l), (g), (aq), (r), (k), (dd) at the very end
+  let stateTag: SpeciesStateTag | undefined;
+  const stateMatch = /\((s|l|g|aq|r|k|dd)\)$/i.exec(body);
+  if (stateMatch) {
+    const rawTag = stateMatch[1].toLowerCase();
+    if (rawTag === 's' || rawTag === 'r') stateTag = 's';
+    else if (rawTag === 'l') stateTag = 'l';
+    else if (rawTag === 'g' || rawTag === 'k') stateTag = 'g';
+    else if (rawTag === 'aq' || rawTag === 'dd') stateTag = 'aq';
+    body = body.slice(0, stateMatch.index);
+  }
 
   // Explicit caret charge: e.g. Fe^2+, SO4^2-, MnO4^-, H^+
   const caretMatch = /^(.+)\^([+-]?\d*[+-]?)$/.exec(body);
@@ -686,6 +698,7 @@ export function parseSpecies(
       isElectron: false,
       tokens,
       unicodeText: formatUnicodeFromTokens(tokenizeBody(body), charge),
+      ...(stateTag ? { stateTag } : {}),
     },
   };
 }

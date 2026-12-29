@@ -4,18 +4,29 @@ import { balanceEquation } from './balancer';
 import {
   AVOGADRO_CONSTANT,
   buildOrbitalDiagram,
+  clampStoichPressureAtm,
+  clampStoichTempC,
   classifyReaction,
+  classifySpeciesPhase,
   computeDilution,
+  computeIdealMolarVolume,
   computeMolarMass,
   computeSolutionMolarity,
   computeSolutionPercent,
   computeStoichiometry,
   convertPressureUnits,
   formatChemNumber,
+  getMolarVolume,
+  isNonIdealGasCondition,
   localizeDecimal,
   MOLAR_VOLUME_DKC,
   MOLAR_VOLUME_DKTC,
+  STOICH_PRESSURE_MAX_ATM,
+  STOICH_PRESSURE_MIN_ATM,
+  STOICH_TEMP_MAX_C,
+  STOICH_TEMP_MIN_C,
 } from './calculations';
+import { ONE_BAR_IN_ATM } from './chemistry';
 import { CHEMISTRY_CONSTANTS, CHEMISTRY_FORMULAS, FORMULA_CATEGORIES } from '../data/formulas';
 import { generateQuizQuestions } from './practice';
 
@@ -68,7 +79,7 @@ test('computeStoichiometry computes single-known and limiting-reagent modes accu
   assert.equal(bal.ok, true);
   if (!bal.ok) return;
 
-  // Single-known: 0.5 mol O2 -> 1 mol H2O
+  // Single-known: 0.5 mol O2 -> 1 mol H2O (liquid, V = m / D = 18.015 mL) & 1 mol H2 (gas)
   const single = computeStoichiometry(
     bal,
     'single',
@@ -78,9 +89,16 @@ test('computeStoichiometry computes single-known and limiting-reagent modes accu
   );
   assert.equal(single.ok, true);
   if (single.ok) {
+    const h2 = single.rows.find((r) => r.unicodeText === 'H₂');
+    const o2 = single.rows.find((r) => r.unicodeText === 'O₂');
     const h2o = single.rows.find((r) => r.unicodeText === 'H₂O');
+    assert.ok(h2 && h2.volume.kind === 'gas' && Math.abs((h2.finalGasVolume ?? 0) - MOLAR_VOLUME_DKC) < 1e-6);
+    assert.ok(o2 && o2.volume.kind === 'gas' && Math.abs((o2.finalGasVolume ?? 0) - 0.5 * MOLAR_VOLUME_DKC) < 1e-6);
     assert.ok(h2o && Math.abs(h2o.finalMoles - 1) < 1e-6);
-    assert.ok(h2o && Math.abs((h2o.finalGasVolume ?? 0) - MOLAR_VOLUME_DKC) < 1e-6);
+    assert.equal(h2o?.finalGasVolume, null);
+    assert.equal(h2o?.volume.kind, 'density');
+    assert.equal(h2o?.volume.unit, 'mL');
+    assert.ok(h2o?.volume.mL !== null && Math.abs((h2o.volume.mL ?? 0) - 18.015) < 0.05);
   }
 
   // Limiting: 3 mol H2 + 1 mol O2 -> O2 limiting, 1 mol H2 excess, 2 mol H2O produced
@@ -96,9 +114,239 @@ test('computeStoichiometry computes single-known and limiting-reagent modes accu
     const h2o = lim.rows.find((r) => r.key === 'right-0');
     assert.equal(h2?.status, 'excess');
     assert.ok(h2 && Math.abs(h2.excessMoles - 1) < 1e-6);
+    assert.ok(h2 && Math.abs((h2.finalGasVolume ?? 0) - 2 * MOLAR_VOLUME_DKTC) < 1e-6);
     assert.equal(o2?.status, 'limiting');
+    assert.ok(o2 && Math.abs((o2.finalGasVolume ?? 0) - MOLAR_VOLUME_DKTC) < 1e-6);
     assert.ok(h2o && Math.abs(h2o.finalMoles - 2) < 1e-6);
-    assert.ok(h2o && Math.abs((h2o.finalGasVolume ?? 0) - 2 * MOLAR_VOLUME_DKTC) < 1e-6);
+    assert.equal(h2o?.finalGasVolume, null);
+    assert.ok(h2o?.volume.mL !== null && Math.abs((h2o.volume.mL ?? 0) - 36.03) < 0.1);
+  }
+});
+
+test('stoichiometry distinguishes gases, solids/liquids (m/D), ions (—), and custom D/CM overrides', () => {
+  // 1) Ionic redox equation: ions have no gas volume; H2O uses m/D; custom CM computes solution volume
+  const redox = balanceEquation('Cr2O7^2- + Fe^2+ + H^+ -> Cr^3+ + Fe^3+ + H2O');
+  assert.equal(redox.ok, true);
+  if (redox.ok) {
+    const res = computeStoichiometry(
+      redox,
+      'single',
+      'dkc',
+      { 'left-0': { value: '1', unit: 'mol' } },
+      'left-0',
+      'vi',
+      { 'left-1': { molarity: '2' } },
+    );
+    assert.equal(res.ok, true);
+    if (res.ok) {
+      const cr2o7 = res.rows.find((r) => r.key === 'left-0');
+      const fe2 = res.rows.find((r) => r.key === 'left-1');
+      const hPlus = res.rows.find((r) => r.key === 'left-2');
+      const h2o = res.rows.find((r) => r.key === 'right-2');
+      assert.equal(cr2o7?.phase, 'ion');
+      assert.equal(cr2o7?.volume.kind, 'none');
+      assert.equal(cr2o7?.finalGasVolume, null);
+      assert.equal(hPlus?.volume.kind, 'none');
+      assert.equal(fe2?.volume.kind, 'solution');
+      assert.equal(fe2?.volume.unit, 'L');
+      assert.ok(fe2 && Math.abs((fe2.volume.liters ?? 0) - 3) < 1e-6);
+      assert.equal(h2o?.phase, 'liquid');
+      assert.equal(h2o?.volume.kind, 'density');
+      assert.equal(h2o?.volume.unit, 'mL');
+      assert.ok(h2o?.volume.mL !== null && Math.abs((h2o.volume.mL ?? 0) - 126.105) < 0.2);
+    }
+
+    // Reject gas volume (L) for an ion
+    const badGas = computeStoichiometry(
+      redox,
+      'single',
+      'dkc',
+      { 'left-1': { value: '1', unit: 'L' } },
+      'left-1',
+    );
+    assert.equal(badGas.ok, false);
+
+    // Convert from solution volume (L_solution) using custom molarity
+    const fromSoln = computeStoichiometry(
+      redox,
+      'single',
+      'dkc',
+      { 'left-1': { value: '3', unit: 'L_solution' } },
+      'left-1',
+      'vi',
+      { 'left-1': { molarity: '2' } },
+    );
+    assert.equal(fromSoln.ok, true);
+    if (fromSoln.ok) {
+      assert.ok(Math.abs(fromSoln.extentXi - 1) < 1e-6);
+    }
+
+    // Reject invalid non-positive override
+    const badOv = computeStoichiometry(
+      redox,
+      'single',
+      'dkc',
+      { 'left-0': { value: '1', unit: 'mol' } },
+      'left-0',
+      'vi',
+      { 'left-1': { molarity: '0' } },
+    );
+    assert.equal(badOv.ok, false);
+  }
+
+  // 2) Solid + Gas equation: Fe + O2 -> Fe3O4
+  const ironOx = balanceEquation('Fe + O2 -> Fe3O4');
+  assert.equal(ironOx.ok, true);
+  if (ironOx.ok) {
+    const res = computeStoichiometry(
+      ironOx,
+      'single',
+      'dkc',
+      { 'left-0': { value: '10', unit: 'mL_density' } },
+      'left-0',
+    );
+    assert.equal(res.ok, true);
+    if (res.ok) {
+      const fe = res.rows.find((r) => r.unicodeText === 'Fe');
+      const o2 = res.rows.find((r) => r.unicodeText === 'O₂');
+      const fe3o4 = res.rows.find((r) => r.unicodeText === 'Fe₃O₄');
+      assert.equal(fe?.phase, 'solid');
+      assert.equal(fe?.volume.kind, 'density');
+      assert.ok(fe?.volume.mL !== null && Math.abs((fe.volume.mL ?? 0) - 10) < 1e-6);
+      assert.equal(o2?.phase, 'gas');
+      assert.equal(o2?.volume.kind, 'gas');
+      assert.equal(fe3o4?.phase, 'solid');
+      assert.equal(fe3o4?.volume.kind, 'density');
+    }
+  }
+
+  // 3) Explicit state annotations override ambient defaults
+  const tagged = balanceEquation('2H2(g) + O2(k) -> 2H2O(g)');
+  assert.equal(tagged.ok, true);
+  if (tagged.ok) {
+    assert.equal(tagged.products[0].stateTag, 'g');
+    const steam = classifySpeciesPhase(tagged.products[0]);
+    assert.equal(steam.phase, 'gas');
+    const steamRes = computeStoichiometry(
+      tagged,
+      'single',
+      'dkc',
+      { 'right-0': { value: '1', unit: 'mol' } },
+      'right-0',
+    );
+    assert.equal(steamRes.ok, true);
+    if (steamRes.ok) {
+      const h2oGas = steamRes.rows.find((r) => r.key === 'right-0');
+      assert.equal(h2oGas?.volume.kind, 'gas');
+      assert.ok(Math.abs((h2oGas?.finalGasVolume ?? 0) - MOLAR_VOLUME_DKC) < 1e-6);
+    }
+  }
+
+  const aqTag = balanceEquation('HCl(dd) + NaOH(aq) -> NaCl(aq) + H2O(l)');
+  assert.equal(aqTag.ok, true);
+  if (aqTag.ok) {
+    const hcl = classifySpeciesPhase(aqTag.reactants[0]);
+    const nacl = classifySpeciesPhase(aqTag.products[0]);
+    const h2o = classifySpeciesPhase(aqTag.products[1]);
+    assert.equal(hcl.phase, 'aqueous');
+    assert.equal(nacl.phase, 'aqueous');
+    assert.equal(nacl.defaultDensity, null);
+    assert.equal(h2o.phase, 'liquid');
+    assert.equal(h2o.defaultDensity, 1.0);
+  }
+});
+
+test('custom T, P ideal gas molar volume, clamping, warnings, and stoichiometry', () => {
+  // Standard reference points match PV = nRT
+  const satpVm = computeIdealMolarVolume(25, ONE_BAR_IN_ATM);
+  assert.ok(Math.abs(satpVm - 24.79) < 0.02, `Expected ~24.79, got ${satpVm}`);
+  const stpVm = computeIdealMolarVolume(0, 1);
+  assert.ok(Math.abs(stpVm - 22.41) < 0.02, `Expected ~22.41, got ${stpVm}`);
+
+  // Logarithmic pressure scaling (0.01 to 100 atm)
+  const vm1 = computeIdealMolarVolume(25, 1);
+  const vm100 = computeIdealMolarVolume(25, 100);
+  const vm001 = computeIdealMolarVolume(25, 0.01);
+  assert.ok(Math.abs(vm100 - vm1 / 100) < 1e-6);
+  assert.ok(Math.abs(vm001 - vm1 * 100) < 1e-4);
+
+  // Clamping out-of-range inputs
+  assert.equal(clampStoichTempC(-500), STOICH_TEMP_MIN_C);
+  assert.equal(clampStoichTempC(5000), STOICH_TEMP_MAX_C);
+  assert.equal(clampStoichPressureAtm(0.0001), STOICH_PRESSURE_MIN_ATM);
+  assert.equal(clampStoichPressureAtm(999), STOICH_PRESSURE_MAX_ATM);
+  assert.equal(clampStoichPressureAtm(-5), 1);
+
+  // getMolarVolume delegation
+  assert.equal(getMolarVolume('dkc'), MOLAR_VOLUME_DKC);
+  assert.equal(getMolarVolume('dktc'), MOLAR_VOLUME_DKTC);
+  assert.ok(Math.abs(getMolarVolume('custom', { tempC: 25, pressureAtm: 10 }) - vm1 / 10) < 1e-6);
+
+  // Non-ideal gas warnings
+  assert.deepEqual(isNonIdealGasCondition(25, 1), {
+    isHighPressure: false,
+    isLowTemp: false,
+    showWarning: false,
+  });
+  assert.deepEqual(isNonIdealGasCondition(25, 10), {
+    isHighPressure: true,
+    isLowTemp: false,
+    showWarning: true,
+  });
+  assert.deepEqual(isNonIdealGasCondition(-120, 1), {
+    isHighPressure: false,
+    isLowTemp: true,
+    showWarning: true,
+  });
+  assert.deepEqual(isNonIdealGasCondition(-120, 20), {
+    isHighPressure: true,
+    isLowTemp: true,
+    showWarning: true,
+  });
+
+  // Stoichiometry integration: Fe + O2 -> Fe3O4 at 25°C, 10 atm
+  const ironOx = balanceEquation('Fe + O2 -> Fe3O4');
+  assert.equal(ironOx.ok, true);
+  if (ironOx.ok) {
+    const custom = { tempC: 25, pressureAtm: 10 };
+    const vm10 = computeIdealMolarVolume(25, 10);
+    const res = computeStoichiometry(
+      ironOx,
+      'single',
+      'custom',
+      { 'left-0': { value: '3', unit: 'mol' } },
+      'left-0',
+      'vi',
+      undefined,
+      custom,
+    );
+    assert.equal(res.ok, true);
+    if (res.ok) {
+      assert.ok(Math.abs(res.molarVolume - vm10) < 1e-6);
+      const fe = res.rows.find((r) => r.unicodeText === 'Fe');
+      const o2 = res.rows.find((r) => r.unicodeText === 'O₂');
+      const fe3o4 = res.rows.find((r) => r.unicodeText === 'Fe₃O₄');
+      assert.equal(fe?.volume.kind, 'density');
+      assert.equal(fe3o4?.volume.kind, 'density');
+      assert.equal(o2?.volume.kind, 'gas');
+      assert.ok(o2 && Math.abs((o2.finalGasVolume ?? 0) - 2 * vm10) < 1e-5);
+    }
+
+    // Reverse conversion from gas L input uses custom Vm
+    const fromGas = computeStoichiometry(
+      ironOx,
+      'single',
+      'custom',
+      { 'left-1': { value: String(2 * vm10), unit: 'L' } },
+      'left-1',
+      'vi',
+      undefined,
+      custom,
+    );
+    assert.equal(fromGas.ok, true);
+    if (fromGas.ok) {
+      assert.ok(Math.abs(fromGas.extentXi - 1) < 1e-5);
+    }
   }
 });
 
