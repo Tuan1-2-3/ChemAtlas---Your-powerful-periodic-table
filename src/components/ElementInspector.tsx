@@ -98,7 +98,7 @@ export function ElementInspector({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-end bg-slate-950/35 p-3 sm:p-5"
+      className="safe-modal-pad fixed inset-0 z-50 flex items-center justify-end bg-slate-950/35"
       onClick={(ev) => {
         if (ev.target === ev.currentTarget) onClose();
       }}
@@ -107,7 +107,7 @@ export function ElementInspector({
         role="dialog"
         aria-modal="true"
         aria-label={t(`Chi tiết nguyên tố ${element.iupac}`, `Element details: ${element.iupac}`)}
-        className="glass-strong soft-scroll flex max-h-[calc(100dvh-1.5rem)] w-full max-w-[460px] flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100 sm:max-h-[calc(100dvh-2.5rem)]"
+        className="glass-strong soft-scroll safe-modal-card flex w-full max-w-[460px] flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100"
       >
         {/* Top tinted header */}
         <div

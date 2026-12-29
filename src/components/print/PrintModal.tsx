@@ -125,12 +125,12 @@ export function PrintModal({
       role="dialog"
       aria-modal="true"
       aria-label={t('Tùy chọn & Xem trước bản in', 'Print options & preview')}
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-2.5 backdrop-blur-sm sm:p-5"
+      className="no-print safe-modal-pad fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-sm"
       onClick={(ev) => {
         if (ev.target === ev.currentTarget) onClose();
       }}
     >
-      <div className="glass-strong flex max-h-[94vh] w-full max-w-[1040px] flex-col overflow-hidden rounded-3xl">
+      <div className="glass-strong safe-modal-card flex w-full max-w-[1040px] flex-col overflow-hidden rounded-3xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-slate-900/10 px-4 py-3 sm:px-6 dark:border-white/10">
           <div className="min-w-0">

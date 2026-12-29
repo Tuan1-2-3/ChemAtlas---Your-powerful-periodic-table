@@ -87,7 +87,7 @@ export function QuickSearchModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-start justify-center bg-slate-950/38 px-4 pt-16 sm:pt-24"
+      className="safe-modal-pad-top fixed inset-0 z-[60] flex items-start justify-center bg-slate-950/38 px-4"
       onClick={(ev) => {
         if (ev.target === ev.currentTarget) onClose();
       }}
@@ -96,7 +96,7 @@ export function QuickSearchModal({
         role="dialog"
         aria-modal="true"
         aria-label={t('Tìm kiếm nhanh nguyên tố và ion', 'Quick search elements, ions & formulas')}
-        className="glass-strong w-full max-w-xl overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100"
+        className="glass-strong safe-modal-card flex w-full max-w-xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100"
       >
         <div className="flex items-center gap-3 border-b border-slate-900/10 px-5 py-3.5 dark:border-white/10">
           <Search className="h-4.5 w-4.5 shrink-0 text-slate-500 dark:text-slate-400" />

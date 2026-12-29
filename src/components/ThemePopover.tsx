@@ -304,7 +304,7 @@ export function ThemePopover({
         createPortal(
           isMobile ? (
             <div
-              className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/40 p-4"
+              className="safe-modal-pad fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/40"
               onClick={(ev) => {
                 if (ev.target === ev.currentTarget) setOpen(false);
               }}
@@ -314,7 +314,7 @@ export function ThemePopover({
                 role="dialog"
                 aria-modal="true"
                 aria-label={t('Tùy chỉnh giao diện và bảng màu', 'Customize theme and palette')}
-                className="glass-strong soft-scroll max-h-[90dvh] w-full max-w-[344px] overflow-y-auto rounded-3xl p-4 text-slate-900 dark:text-slate-100"
+                className="glass-strong soft-scroll safe-modal-card w-full max-w-[344px] overflow-y-auto rounded-3xl p-4 text-slate-900 dark:text-slate-100"
               >
                 {dialogContent}
               </div>

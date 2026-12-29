@@ -380,6 +380,46 @@
 .safe-pb-main {
   padding-bottom: calc(2.5rem + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
 }
+.safe-modal-pad {
+  padding-top: calc(0.75rem + max(env(safe-area-inset-top, 0px), var(--native-safe-top, 0px)));
+  padding-bottom: calc(0.75rem + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
+  padding-left: calc(0.75rem + env(safe-area-inset-left, 0px));
+  padding-right: calc(0.75rem + env(safe-area-inset-right, 0px));
+}
+@media (min-width: 640px) {
+  .safe-modal-pad {
+    padding-top: calc(1.25rem + max(env(safe-area-inset-top, 0px), var(--native-safe-top, 0px)));
+    padding-bottom: calc(1.25rem + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
+    padding-left: calc(1.25rem + env(safe-area-inset-left, 0px));
+    padding-right: calc(1.25rem + env(safe-area-inset-right, 0px));
+  }
+}
+.safe-modal-card {
+  max-height: calc(
+    100dvh - 1.5rem - max(env(safe-area-inset-top, 0px), var(--native-safe-top, 0px)) -
+      max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px))
+  );
+}
+@media (min-width: 640px) {
+  .safe-modal-card {
+    max-height: calc(
+      100dvh - 2.5rem - max(env(safe-area-inset-top, 0px), var(--native-safe-top, 0px)) -
+        max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px))
+    );
+  }
+}
+.safe-modal-pad-top {
+  padding-top: calc(4rem + max(env(safe-area-inset-top, 0px), var(--native-safe-top, 0px)));
+  padding-bottom: calc(1rem + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
+}
+@media (min-width: 640px) {
+  .safe-modal-pad-top {
+    padding-top: calc(6rem + max(env(safe-area-inset-top, 0px), var(--native-safe-top, 0px)));
+  }
+}
+.safe-bottom-float {
+  bottom: calc(1rem + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
+}
 
 /* Liquid Glass × Material You utility surfaces */
 .glass-header {
