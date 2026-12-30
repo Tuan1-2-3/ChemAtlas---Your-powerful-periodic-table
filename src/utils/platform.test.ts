@@ -1,16 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  API_BASE_URL_STORAGE_KEY,
   buildApiUrl,
   canUseAiQuizEndpoint,
+  clearSavedApiBaseUrl,
   DYNAMIC_PALETTE_CACHE_KEY,
+  getEffectiveApiBaseUrl,
   getNativeDynamicThemeBundle,
   getNativeSafeAreaInsets,
+  getSavedApiBaseUrl,
   isCapacitorNative,
   isMaterialYouSupported,
   isTouchPrimaryDevice,
   normalizeApiBaseUrl,
   resolveEffectivePalette,
+  setSavedApiBaseUrl,
   shouldRegisterServiceWorker,
   syncNativeStatusBarStyle,
   triggerPrint,
@@ -57,11 +62,17 @@ test('shouldRegisterServiceWorker disables SW inside native Capacitor and keeps 
   );
 });
 
-test('normalizeApiBaseUrl & buildApiUrl handle trailing slashes and invalid values safely', () => {
+test('normalizeApiBaseUrl & buildApiUrl handle trailing slashes, paths, and invalid values safely', () => {
   assert.equal(normalizeApiBaseUrl(undefined), '');
   assert.equal(normalizeApiBaseUrl('   '), '');
   assert.equal(normalizeApiBaseUrl('not-a-url'), '');
+  assert.equal(normalizeApiBaseUrl('javascript:alert(1)'), '');
+  assert.equal(normalizeApiBaseUrl('ftp://chematlas.app'), '');
   assert.equal(normalizeApiBaseUrl('https://api.chematlas.app///'), 'https://api.chematlas.app');
+  assert.equal(
+    normalizeApiBaseUrl('https://chematlas-demo.run.app/compounds?q=aspirin'),
+    'https://chematlas-demo.run.app',
+  );
 
   assert.equal(buildApiUrl('/api/quiz/generate'), '/api/quiz/generate');
   assert.equal(buildApiUrl('api/quiz/generate', ''), '/api/quiz/generate');
@@ -71,14 +82,39 @@ test('normalizeApiBaseUrl & buildApiUrl handle trailing slashes and invalid valu
   );
 });
 
-test('canUseAiQuizEndpoint enforces explicit remote API URL in native APK', () => {
+test('saved runtime API base URL overrides empty build config and enables AI endpoints in native APK', () => {
+  const store = new Map<string, string>();
   const webWin = { location: { protocol: 'https:', hostname: 'chematlas.app' } };
-  const androidWin = { Capacitor: { isNativePlatform: () => true } };
+  const androidWin = {
+    Capacitor: { isNativePlatform: () => true },
+    localStorage: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+    },
+  };
 
   assert.equal(canUseAiQuizEndpoint(webWin, ''), true);
   assert.equal(canUseAiQuizEndpoint(androidWin, ''), false);
   assert.equal(canUseAiQuizEndpoint(androidWin, '   '), false);
   assert.equal(canUseAiQuizEndpoint(androidWin, 'https://api.chematlas.app'), true);
+
+  assert.equal(setSavedApiBaseUrl('not-a-url', androidWin), '');
+  assert.equal(getSavedApiBaseUrl(androidWin), '');
+
+  const saved = setSavedApiBaseUrl('https://chematlas.run.app/some/path/', androidWin);
+  assert.equal(saved, 'https://chematlas.run.app');
+  assert.equal(store.get(API_BASE_URL_STORAGE_KEY), 'https://chematlas.run.app');
+  assert.equal(getEffectiveApiBaseUrl(androidWin, ''), 'https://chematlas.run.app');
+  assert.equal(canUseAiQuizEndpoint(androidWin, ''), true);
+
+  clearSavedApiBaseUrl(androidWin);
+  assert.equal(getSavedApiBaseUrl(androidWin), '');
+  assert.equal(canUseAiQuizEndpoint(androidWin, ''), false);
 });
 
 test('triggerPrint prefers native AndroidPrint bridge when available and falls back to window.print', () => {

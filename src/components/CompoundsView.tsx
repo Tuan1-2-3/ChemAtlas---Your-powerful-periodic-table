@@ -35,6 +35,8 @@ import {
   type CompoundHistoryItem,
   type CompoundRecord,
 } from '../utils/compoundHelpers';
+import { API_BASE_CHANGE_EVENT, getSavedApiBaseUrl, isCapacitorNative } from '../utils/platform';
+import { AiServerConnectBox } from './AiServerConnectBox';
 import { AutoCroppedStructureImg } from './AutoCroppedStructureImg';
 import { Molecule3DCanvas } from './Molecule3DCanvas';
 
@@ -115,6 +117,10 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
   const [aiStatus, setAiStatus] = useState<AiStatus>('idle');
   const [aiSummary, setAiSummary] = useState<CompoundAiSummary | null>(null);
   const [aiNote, setAiNote] = useState<string | null>(null);
+  const [aiNeedsServer, setAiNeedsServer] = useState<boolean>(false);
+  const [aiRetryNonce, setAiRetryNonce] = useState<number>(0);
+  const [hasSavedServer, setHasSavedServer] = useState<boolean>(() => Boolean(getSavedApiBaseUrl()));
+  const isNativeShell = isCapacitorNative();
 
   const [history, setHistory] = useState<CompoundHistoryItem[]>(() => loadCompoundHistory());
 
@@ -168,12 +174,23 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
     };
   }, [queryInput]);
 
-  // Fetch / update AI summary dynamically whenever record or active VI/EN language changes
+  // Re-trigger AI summary fetch whenever runtime AI server URL is connected/cleared
+  useEffect(() => {
+    const onApiBaseChange = () => {
+      setHasSavedServer(Boolean(getSavedApiBaseUrl()));
+      setAiRetryNonce((n) => n + 1);
+    };
+    window.addEventListener(API_BASE_CHANGE_EVENT, onApiBaseChange);
+    return () => window.removeEventListener(API_BASE_CHANGE_EVENT, onApiBaseChange);
+  }, []);
+
+  // Fetch / update AI summary dynamically whenever record, VI/EN language, or server config changes
   useEffect(() => {
     if (!record) {
       setAiStatus('idle');
       setAiSummary(null);
       setAiNote(null);
+      setAiNeedsServer(false);
       return;
     }
 
@@ -182,6 +199,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
       setAiSummary(cached);
       setAiStatus('ready');
       setAiNote(null);
+      setAiNeedsServer(false);
       return;
     }
 
@@ -190,6 +208,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
     aiAbortRef.current = controller;
     setAiSummary(null);
     setAiNote(null);
+    setAiNeedsServer(false);
     setAiStatus('loading');
 
     fetchCompoundAiSummary(record, lang, controller.signal)
@@ -199,10 +218,12 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
           setAiSummary(res.summary);
           setAiStatus('ready');
           setAiNote(null);
+          setAiNeedsServer(false);
         } else {
           setAiSummary(null);
           setAiStatus('unavailable');
           setAiNote(res.errorMessage ?? null);
+          setAiNeedsServer(Boolean(res.needsServerConfig));
         }
       })
       .catch(() => {
@@ -210,7 +231,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
       });
 
     return () => controller.abort();
-  }, [record, lang]);
+  }, [record, lang, aiRetryNonce]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -435,27 +456,34 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
 
       {/* Error state */}
       {!loading && errorMsg && (
-        <div
-          role="alert"
-          className="glass-panel flex flex-col items-start gap-3 rounded-3xl p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
-        >
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
-            <div>
-              <h2 className="text-sm font-semibold text-slate-950 dark:text-white">
-                {t('Không tìm thấy hoặc gặp lỗi kết nối', 'Lookup error')}
-              </h2>
-              <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">{errorMsg}</p>
+        <div role="alert" className="glass-panel space-y-3 rounded-3xl p-5 sm:p-6">
+          <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <div>
+                <h2 className="text-sm font-semibold text-slate-950 dark:text-white">
+                  {t('Không tìm thấy hoặc gặp lỗi kết nối', 'Lookup error')}
+                </h2>
+                <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">{errorMsg}</p>
+              </div>
             </div>
+            {lastSubmittedQuery && (
+              <button
+                type="button"
+                onClick={() => void runSearch(lastSubmittedQuery)}
+                className="accent-btn inline-flex h-9 cursor-pointer items-center rounded-xl px-4 text-xs font-semibold whitespace-nowrap shrink-0"
+              >
+                {t('Thử lại', 'Retry')}
+              </button>
+            )}
           </div>
-          {lastSubmittedQuery && (
-            <button
-              type="button"
-              onClick={() => void runSearch(lastSubmittedQuery)}
-              className="accent-btn inline-flex h-9 cursor-pointer items-center rounded-xl px-4 text-xs font-semibold whitespace-nowrap shrink-0"
-            >
-              {t('Thử lại', 'Retry')}
-            </button>
+          {isNativeShell && !hasSavedServer && (
+            <AiServerConnectBox
+              compact
+              onConnected={() => {
+                if (lastSubmittedQuery) void runSearch(lastSubmittedQuery);
+              }}
+            />
           )}
         </div>
       )}
@@ -811,6 +839,10 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                       {aiNote}
                     </p>
                   )}
+
+                  {isNativeShell && (aiNeedsServer || aiStatus === 'unavailable' || hasSavedServer) && (
+                    <AiServerConnectBox compact />
+                  )}
                 </div>
               )}
             </section>
@@ -833,11 +865,17 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                     <div className="h-4 w-4/5 rounded bg-slate-900/8 dark:bg-white/10" />
                     <div className="h-4 w-3/4 rounded bg-slate-900/8 dark:bg-white/10" />
                   </div>
+                ) : record.experimental.uses && record.experimental.uses.length > 0 ? (
+                  <ul className="mt-2.5 list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed text-slate-700 dark:text-slate-200">
+                    {record.experimental.uses.map((use, idx) => (
+                      <li key={idx}>{localizePhysicalPhrase(use, lang)}</li>
+                    ))}
+                  </ul>
                 ) : (
                   <p className="mt-2.5 text-sm text-slate-600 dark:text-slate-300">
                     {t(
-                      'Mục ứng dụng chi tiết cần dịch vụ tóm tắt AI đang hoạt động. Bạn có thể mở liên kết Wikipedia hoặc PubChem ở trên để xem đầy đủ.',
-                      'Detailed applications require the AI summary service. Use the Wikipedia or PubChem links above for full details.',
+                      'Chưa có mục ứng dụng riêng từ PubChem/AI. Bạn có thể mở liên kết Wikipedia hoặc PubChem ở trên để xem đầy đủ.',
+                      'No dedicated application list returned by PubChem or AI yet. Use the Wikipedia or PubChem links above for full details.',
                     )}
                   </p>
                 )}

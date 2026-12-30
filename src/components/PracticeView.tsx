@@ -30,7 +30,14 @@ import {
   type ReviewFilter,
   updateMistakeZs,
 } from '../utils/practiceReview';
-import { buildApiUrl, canUseAiQuizEndpoint } from '../utils/platform';
+import {
+  API_BASE_CHANGE_EVENT,
+  buildApiUrl,
+  canUseAiQuizEndpoint,
+  getEffectiveApiBaseUrl,
+  isCapacitorNative,
+} from '../utils/platform';
+import { AiServerConnectBox } from './AiServerConnectBox';
 import { FlashcardPanel } from './practice/FlashcardPanel';
 import { QuizReviewPanel } from './practice/QuizReviewPanel';
 import {
@@ -62,6 +69,7 @@ interface PracticeViewProps {
 
 export function PracticeView({ onOpenElement, appearanceControl }: PracticeViewProps) {
   const { lang, isEn, t } = useI18n();
+  const isNativeShell = isCapacitorNative();
   const [tab, setTab] = useState<PracticeTab>('quiz');
 
   // Quiz setup
@@ -117,6 +125,12 @@ export function PracticeView({ onOpenElement, appearanceControl }: PracticeViewP
     if (safeCardScope !== cardScope) setCardScope(safeCardScope);
   }, [scope, cardScope, stats.mistakeZs]);
 
+  useEffect(() => {
+    const onApiBaseChange = () => setAiError(null);
+    window.addEventListener(API_BASE_CHANGE_EVENT, onApiBaseChange);
+    return () => window.removeEventListener(API_BASE_CHANGE_EVENT, onApiBaseChange);
+  }, []);
+
   const startOfflineQuiz = useCallback(
     (overrideTopic?: ExtendedQuizTopic, overrideScope?: QuizScope) => {
       const targetTopic = overrideTopic ?? topic;
@@ -158,12 +172,12 @@ export function PracticeView({ onOpenElement, appearanceControl }: PracticeViewP
   );
 
   const startAiQuiz = useCallback(async () => {
-    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL;
+    const apiBaseUrl = getEffectiveApiBaseUrl(undefined, import.meta.env.VITE_API_BASE_URL);
     if (!canUseAiQuizEndpoint(undefined, apiBaseUrl)) {
       setAiError(
         isEn
-          ? 'This offline Android build does not have a remote AI server URL (VITE_API_BASE_URL) configured yet. Please switch to Basic (offline) mode or rebuild with your backend URL.'
-          : 'Bản app Android offline này chưa gắn địa chỉ máy chủ AI từ xa (VITE_API_BASE_URL). Bạn hãy chuyển sang chế độ Cơ bản (offline) để làm bài ngay, hoặc gắn URL máy chủ khi đóng gói APK.',
+          ? 'This offline Android app does not have an AI server URL configured yet. Connect your ChemAtlas web URL below or switch to Basic (offline) mode.'
+          : 'Bản app Android offline này chưa gắn URL máy chủ AI. Bạn hãy dán URL web ChemAtlas ngay bên dưới để bật AI, hoặc chuyển sang chế độ Cơ bản (offline).',
       );
       return;
     }
@@ -717,6 +731,11 @@ export function PracticeView({ onOpenElement, appearanceControl }: PracticeViewP
                         {t('Chuyển sang bộ câu hỏi offline', 'Switch to offline quiz')}
                       </button>
                     </div>
+                    {isNativeShell && (
+                      <div className="mt-3">
+                        <AiServerConnectBox compact onConnected={() => void startAiQuiz()} />
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

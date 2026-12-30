@@ -9,9 +9,62 @@ import {
   type CompoundRecord,
   type CompoundWikiSummary,
 } from './compoundHelpers';
-import { buildApiUrl, canUseAiQuizEndpoint } from './platform';
+import {
+  buildApiUrl,
+  canUseAiQuizEndpoint,
+  getEffectiveApiBaseUrl,
+  normalizeApiBaseUrl,
+} from './platform';
 
-const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL as string | undefined) ?? '';
+const ENV_API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL as string | undefined) ?? '';
+
+export function getConfiguredApiBaseUrl(): string {
+  return getEffectiveApiBaseUrl(undefined, ENV_API_BASE_URL);
+}
+
+export async function testAiServerHealth(
+  candidateUrl: string,
+  lang: 'vi' | 'en',
+  signal?: AbortSignal,
+): Promise<{ ok: boolean; baseUrl?: string; message?: string }> {
+  const normalized = normalizeApiBaseUrl(candidateUrl);
+  if (!normalized) {
+    return {
+      ok: false,
+      message:
+        lang === 'en'
+          ? 'Please enter a valid http:// or https:// server URL.'
+          : 'Vui lòng nhập URL máy chủ hợp lệ bắt đầu bằng https:// hoặc http://.',
+    };
+  }
+
+  const res = await fetchJsonWithTimeout<{ ok?: boolean; service?: string }>(
+    buildApiUrl('/api/health', normalized),
+    { signal },
+    7000,
+  );
+  if (res.ok && res.data?.ok && res.data?.service === 'chematlas-api') {
+    return { ok: true, baseUrl: normalized };
+  }
+
+  if (res.status === 401 || res.status === 403 || res.status === 404) {
+    return {
+      ok: false,
+      message:
+        lang === 'en'
+          ? `Server responded HTTP ${res.status}. Make sure you deployed ChemAtlas publicly with /api/health enabled.`
+          : `Máy chủ trả về mã ${res.status}. Hãy dùng URL ChemAtlas đã Publish/Deploy công khai có bật /api/health.`,
+    };
+  }
+
+  return {
+    ok: false,
+    message:
+      lang === 'en'
+        ? 'Could not reach the ChemAtlas AI server. Check your URL or internet connection.'
+        : 'Không kết nối được tới máy chủ AI ChemAtlas. Hãy kiểm tra lại URL hoặc mạng.',
+  };
+}
 
 const PUBCHEM_BASE = 'https://pubchem.ncbi.nlm.nih.gov/rest';
 const ALLOWED_WIKI_HOSTS = ['wikipedia.org', 'wikimedia.org'] as const;
@@ -113,32 +166,13 @@ async function fetchPubChemCore(query: string, signal?: AbortSignal) {
   return { status: res.status, prop };
 }
 
-async function fetchWikipediaSummary(
-  title: string,
+async function fetchWikipediaSummaryByExactTitle(
+  exactTitle: string,
   lang: 'en' | 'vi',
   signal?: AbortSignal,
 ): Promise<CompoundWikiSummary | null> {
-  if (!title.trim()) return null;
-  // Query opensearch first (returns HTTP 200 even when no article exists) to avoid 404 console errors
-  const searchUrl = `https://${lang}.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(title.trim())}&limit=3&namespace=0&format=json&origin=*`;
-  const search = await fetchJsonWithTimeout<[string, string[]]>(searchUrl, { signal }, 6000);
-  const candidates = search.ok && Array.isArray(search.data?.[1]) ? search.data[1] : [];
-  if (candidates.length === 0) return null;
-
-  const targetLower = title.trim().toLowerCase();
-  const exactTitle =
-    candidates.find((c) => c.toLowerCase() === targetLower) ?? candidates[0];
-  if (!exactTitle) return null;
-
-  // Ensure Vietnamese search hits actually relate to the queried English/compound term
-  if (lang === 'vi' && exactTitle.toLowerCase() !== targetLower) {
-    const firstWord = targetLower.split(/\s+/)[0] ?? '';
-    if (firstWord.length >= 4 && !exactTitle.toLowerCase().includes(firstWord)) {
-      return null;
-    }
-  }
-
   const normalizedTitle = exactTitle.trim().replace(/\s+/g, '_');
+  if (!normalizedTitle) return null;
   const directUrl = `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(normalizedTitle)}`;
   const direct = await fetchJsonWithTimeout<{
     type?: string;
@@ -164,14 +198,64 @@ async function fetchWikipediaSummary(
   };
 }
 
+async function fetchVietnameseWikiLanglinkTitle(
+  enTitle: string,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  if (!enTitle.trim()) return null;
+  const url = `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(enTitle.trim())}&prop=langlinks&lllang=vi&format=json&origin=*`;
+  const res = await fetchJsonWithTimeout<{
+    query?: {
+      pages?: Record<string, { langlinks?: Array<{ lang?: string; '*'?: string }> }>;
+    };
+  }>(url, { signal }, 5000);
+  if (!res.ok || !res.data?.query?.pages) return null;
+  for (const page of Object.values(res.data.query.pages)) {
+    const viLink = page?.langlinks?.find((link) => link.lang === 'vi');
+    if (viLink && typeof viLink['*'] === 'string' && viLink['*'].trim()) {
+      return viLink['*'].trim();
+    }
+  }
+  return null;
+}
+
+async function fetchWikipediaSummary(
+  title: string,
+  lang: 'en' | 'vi',
+  signal?: AbortSignal,
+): Promise<CompoundWikiSummary | null> {
+  if (!title.trim()) return null;
+  // Query opensearch first (returns HTTP 200 even when no article exists) to avoid 404 console errors
+  const searchUrl = `https://${lang}.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(title.trim())}&limit=3&namespace=0&format=json&origin=*`;
+  const search = await fetchJsonWithTimeout<[string, string[]]>(searchUrl, { signal }, 6000);
+  const candidates = search.ok && Array.isArray(search.data?.[1]) ? search.data[1] : [];
+  if (candidates.length === 0) return null;
+
+  const targetLower = title.trim().toLowerCase();
+  const exactTitle =
+    candidates.find((c) => c.toLowerCase() === targetLower) ?? candidates[0];
+  if (!exactTitle) return null;
+
+  // Ensure Vietnamese search hits actually relate to the queried English/compound term
+  if (lang === 'vi' && exactTitle.toLowerCase() !== targetLower) {
+    const firstWord = targetLower.split(/\s+/)[0] ?? '';
+    if (firstWord.length >= 4 && !exactTitle.toLowerCase().includes(firstWord)) {
+      return null;
+    }
+  }
+
+  return fetchWikipediaSummaryByExactTitle(exactTitle, lang, signal);
+}
+
 async function resolveNameViaServer(
   rawQuery: string,
   lang: 'vi' | 'en',
   signal?: AbortSignal,
 ): Promise<string | null> {
-  if (!canUseAiQuizEndpoint(undefined, API_BASE_URL)) return null;
+  const baseUrl = getConfiguredApiBaseUrl();
+  if (!canUseAiQuizEndpoint(undefined, baseUrl)) return null;
   const res = await fetchJsonWithTimeout<{ englishName?: string; isChemical?: boolean }>(
-    buildApiUrl('/api/compound/resolve', API_BASE_URL),
+    buildApiUrl('/api/compound/resolve', baseUrl),
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -257,7 +341,7 @@ export async function lookupCompound(
   const displayTitle = prop.Title?.trim() || prop.IUPACName?.trim() || candidate;
 
   // Fetch experimental annotations, 3D conformer, and Wikipedia summaries in parallel
-  const [pugViewRes, conformerRes, wikiEn, wikiVi] = await Promise.all([
+  const [pugViewRes, conformerRes, wikiEn, initialWikiVi] = await Promise.all([
     fetchJsonWithTimeout<unknown>(
       `${PUBCHEM_BASE}/pug_view/data/compound/${cid}/JSON`,
       { signal },
@@ -271,6 +355,14 @@ export async function lookupCompound(
     fetchWikipediaSummary(displayTitle, 'en', signal),
     fetchWikipediaSummary(displayTitle, 'vi', signal),
   ]);
+
+  let wikiVi = initialWikiVi;
+  if (!wikiVi && wikiEn?.title) {
+    const viTitle = await fetchVietnameseWikiLanglinkTitle(wikiEn.title, signal);
+    if (viTitle) {
+      wikiVi = await fetchWikipediaSummaryByExactTitle(viTitle, 'vi', signal);
+    }
+  }
 
   const experimental = pugViewRes.ok && pugViewRes.data
     ? parseExperimentalFromPugView(pugViewRes.data)
@@ -332,21 +424,28 @@ export async function fetchCompoundAiSummary(
   record: CompoundRecord,
   lang: 'vi' | 'en',
   signal?: AbortSignal,
-): Promise<{ summary: CompoundAiSummary | null; status: 'ready' | 'unavailable'; errorMessage?: string }> {
+): Promise<{
+  summary: CompoundAiSummary | null;
+  status: 'ready' | 'unavailable';
+  needsServerConfig?: boolean;
+  errorMessage?: string;
+}> {
   const key = `${record.cid}:${lang}`;
   const cached = aiSummaryCache.get(key);
   if (cached) {
     return { summary: cached, status: 'ready' };
   }
 
-  if (!canUseAiQuizEndpoint(undefined, API_BASE_URL)) {
+  const baseUrl = getConfiguredApiBaseUrl();
+  if (!canUseAiQuizEndpoint(undefined, baseUrl)) {
     return {
       summary: null,
       status: 'unavailable',
+      needsServerConfig: true,
       errorMessage:
         lang === 'en'
-          ? 'AI summary requires a configured web server. Showing PubChem & Wikipedia data.'
-          : 'Bản tóm tắt AI cần kết nối máy chủ web. Đang hiển thị dữ liệu gốc từ PubChem & Wikipedia.',
+          ? 'AI summary requires connecting your ChemAtlas web server URL. Showing PubChem & Wikipedia data.'
+          : 'Bản app Android offline chưa gắn URL máy chủ AI. Đang hiển thị dữ liệu gốc từ PubChem & Wikipedia.',
     };
   }
 
@@ -364,7 +463,7 @@ export async function fetchCompoundAiSummary(
     }
     const timer = setTimeout(() => controller.abort(), 55000);
     try {
-      const res = await fetch(buildApiUrl('/api/compound/summarize', API_BASE_URL), {
+      const res = await fetch(buildApiUrl('/api/compound/summarize', baseUrl), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,

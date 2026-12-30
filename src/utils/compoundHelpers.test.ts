@@ -151,6 +151,23 @@ describe('compoundHelpers', () => {
             ],
           },
           {
+            TOCHeading: 'Use and Manufacturing',
+            Section: [
+              {
+                TOCHeading: 'Uses',
+                Information: [
+                  {
+                    Value: {
+                      StringWithMarkup: [
+                        { String: 'Used as an intermediate in organic synthesis and pharmaceuticals.' },
+                      ],
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+          {
             TOCHeading: 'Safety and Hazards',
             Section: [
               {
@@ -176,6 +193,9 @@ describe('compoundHelpers', () => {
     assert.equal(exp.density, '1.06 g/cm³ at 25 °C');
     assert.equal(exp.ghsSignalWord, 'Warning');
     assert.equal(exp.ghsHazards.length, 2);
+    assert.deepEqual(exp.uses, [
+      'Used as an intermediate in organic synthesis and pharmaceuticals.',
+    ]);
     assert.equal(extractFirstCasNumber(['CAS RN: 105-56-6 (verified)']), '105-56-6');
   });
 

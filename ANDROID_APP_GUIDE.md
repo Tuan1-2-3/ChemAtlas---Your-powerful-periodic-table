@@ -429,7 +429,7 @@ File APK chạy trực tiếp trên điện thoại người dùng, nên **khôn
      ```
    *(Hoặc tạo file `.env.production.local` chứa dòng `VITE_API_BASE_URL="https://ten-mien-server-cua-ban.com"` trước khi chạy `npm run build:android`).*
 
-> Nếu bạn **không** cần AI Quiz trong APK (chỉ cần app học hóa offline 100%), hãy bỏ trống `VITE_API_BASE_URL` và chạy thẳng `npm run build:android`.
+> **Mẹo nhanh (không cần build lại APK):** Nếu bạn cài bản APK offline (bỏ trống `VITE_API_BASE_URL`), bạn vẫn có thể dán URL máy chủ ChemAtlas đã Publish/Deploy trực tiếp ngay trong khung **"Kết nối máy chủ AI ChemAtlas"** ở tab **Tra cứu** hoặc **Luyện tập** trong ứng dụng — app sẽ tự kiểm tra `/api/health` và lưu lại trên máy. Nếu bạn **không** cần AI trong APK (chỉ cần app học hóa offline 100%), hãy bỏ trống cả hai.
 
 ---
 

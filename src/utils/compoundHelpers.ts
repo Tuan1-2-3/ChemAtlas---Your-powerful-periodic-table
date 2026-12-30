@@ -28,6 +28,7 @@ export interface CompoundExperimental {
   cas?: string;
   ghsHazards: string[];
   ghsSignalWord?: string;
+  uses?: string[];
 }
 
 export interface CompoundWikiSummary {
@@ -564,6 +565,9 @@ export function parseExperimentalFromPugView(payload: unknown): CompoundExperime
   const casList = collectPugViewStrings(payload, /^CAS$/i, 6);
   const ghsStatements = collectPugViewStrings(payload, /GHS Hazard Statements/i, 8);
   const ghsSignals = collectPugViewStrings(payload, /^Signal$/i, 2);
+  const useList = collectPugViewStrings(payload, /^(?:Uses|Use and Manufacturing)$/i, 4)
+    .map(formatScientificUnits)
+    .map((s) => (s.length > 180 ? `${s.slice(0, 179).trim()}…` : s));
 
   return {
     boilingPoint: pickConciseProperty(bpList, 64),
@@ -574,6 +578,7 @@ export function parseExperimentalFromPugView(payload: unknown): CompoundExperime
     cas: extractFirstCasNumber(casList) ?? pickConciseProperty(casList, 24),
     ghsHazards: ghsStatements.slice(0, 6).map((s) => (s.length > 140 ? `${s.slice(0, 139)}…` : s)),
     ghsSignalWord: ghsSignals[0],
+    uses: useList.slice(0, 3),
   };
 }
 

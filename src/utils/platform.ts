@@ -8,6 +8,8 @@ import {
 
 export const DYNAMIC_PALETTE_CACHE_KEY = 'pt-dynamic-palette-cache';
 export const NATIVE_PALETTE_CHANGE_EVENT = 'chematlas:native-palette-change';
+export const API_BASE_URL_STORAGE_KEY = 'pt-api-base-url';
+export const API_BASE_CHANGE_EVENT = 'chematlas:api-base-change';
 
 export interface MediaQueryListLike {
   matches: boolean;
@@ -81,10 +83,65 @@ export function normalizeApiBaseUrl(raw?: string | null): string {
   if (typeof raw !== 'string') return '';
   const trimmed = raw.trim().replace(/\/+$/, '');
   if (!trimmed) return '';
-  if (/^https?:\/\/[^/\s]+/i.test(trimmed)) {
-    return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return '';
+    }
+    return parsed.origin;
+  } catch {
+    return '';
   }
-  return '';
+}
+
+export function getSavedApiBaseUrl(
+  win: PlatformWindowLike | null | undefined = getDefaultWindow(),
+): string {
+  if (!win) return '';
+  try {
+    const raw = win.localStorage?.getItem?.(API_BASE_URL_STORAGE_KEY);
+    return normalizeApiBaseUrl(raw);
+  } catch {
+    return '';
+  }
+}
+
+export function getEffectiveApiBaseUrl(
+  win: PlatformWindowLike | null | undefined = getDefaultWindow(),
+  apiBaseUrl?: string | null,
+): string {
+  return getSavedApiBaseUrl(win) || normalizeApiBaseUrl(apiBaseUrl);
+}
+
+export function setSavedApiBaseUrl(
+  rawUrl: string,
+  win: PlatformWindowLike | null | undefined = getDefaultWindow(),
+): string {
+  const normalized = normalizeApiBaseUrl(rawUrl);
+  if (!normalized || !win) return '';
+  try {
+    win.localStorage?.setItem?.(API_BASE_URL_STORAGE_KEY, normalized);
+  } catch {
+    // Ignore storage errors
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(API_BASE_CHANGE_EVENT));
+  }
+  return normalized;
+}
+
+export function clearSavedApiBaseUrl(
+  win: PlatformWindowLike | null | undefined = getDefaultWindow(),
+): void {
+  if (!win) return;
+  try {
+    win.localStorage?.removeItem?.(API_BASE_URL_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(API_BASE_CHANGE_EVENT));
+  }
 }
 
 export function buildApiUrl(path: string, apiBaseUrl?: string | null): string {
@@ -98,7 +155,7 @@ export function canUseAiQuizEndpoint(
   apiBaseUrl?: string | null,
 ): boolean {
   if (!isCapacitorNative(win)) return true;
-  return normalizeApiBaseUrl(apiBaseUrl).length > 0;
+  return getEffectiveApiBaseUrl(win, apiBaseUrl).length > 0;
 }
 
 export function triggerPrint(win: PlatformWindowLike | null | undefined = getDefaultWindow()): void {
