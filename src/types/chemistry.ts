@@ -78,6 +78,7 @@ export type AppView =
   | 'table'
   | 'handbook'
   | 'compare'
+  | 'compounds'
   | 'balancer'
   | 'calculator'
   | 'formulas'

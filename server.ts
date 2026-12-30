@@ -477,6 +477,298 @@ async function createApp() {
     }
   });
 
+  const RESOLVE_COMPOUND_SCHEMA = {
+    type: 'object',
+    properties: {
+      englishName: {
+        type: 'string',
+        description: 'Canonical English common name or IUPAC name suitable for PubChem search (empty string if not a real chemical substance).',
+      },
+      isChemical: {
+        type: 'boolean',
+        description: 'True if the query refers to a chemical compound, element, ion, or molecule.',
+      },
+    },
+    required: ['englishName', 'isChemical'],
+  };
+
+  function buildCompoundSummarySchema(isEn: boolean) {
+    return {
+      type: 'object',
+      properties: {
+        displayName: {
+          type: 'string',
+          description: isEn
+            ? 'Clear English common name of the compound.'
+            : 'Tên thường gọi rõ ràng bằng tiếng Việt hoặc IUPAC chuẩn GDPT 2018 (có thể kèm tên Việt quen thuộc trong ngoặc).',
+        },
+        overview: {
+          type: 'string',
+          description: isEn
+            ? 'Concise 2-3 sentence scientific overview in English: what it is, chemical class, and why it matters. Grounded in supplied facts.'
+            : 'Tóm tắt khoa học ngắn gọn 2-3 câu bằng tiếng Việt: chất này là gì, thuộc loại hợp chất nào và vai trò chính. Bám sát dữ liệu gốc.',
+        },
+        appearance: {
+          type: 'string',
+          description: isEn
+            ? 'Physical state, color, and odor at room temperature in English (1 short sentence).'
+            : 'Trạng thái, màu sắc và mùi ở điều kiện thường bằng tiếng Việt (1 câu ngắn).',
+        },
+        solubility: {
+          type: 'string',
+          description: isEn
+            ? 'Concise 1-phrase solubility summary in English grounded in PubChem data (empty string if unknown).'
+            : 'Mô tả ngắn gọn 1 cụm/câu về độ tan bằng tiếng Việt bám sát dữ liệu PubChem (để trống nếu chưa có dữ liệu), dùng dấu phẩy thập phân tự nhiên (ví dụ: Trong nước, 2,0 × 10⁴ mg/L ở 25 °C).',
+        },
+        functionalGroups: {
+          type: 'array',
+          items: { type: 'string' },
+          description: isEn
+            ? '1 to 4 key functional groups or chemical classes in English (e.g. Ester, Nitrile, Carboxylic acid).'
+            : 'Từ 1 đến 4 nhóm chức hoặc phân loại hóa học ngắn gọn bằng tiếng Việt (ví dụ: Este, Nitrile, Axit cacboxylic).',
+        },
+        characteristics: {
+          type: 'array',
+          items: { type: 'string' },
+          description: isEn
+            ? '3 to 4 crisp bullet points on notable physical/chemical properties in English.'
+            : 'Từ 3 đến 4 ý ngắn gọn về tính chất vật lí / hóa học nổi bật bằng tiếng Việt.',
+        },
+        applications: {
+          type: 'array',
+          items: { type: 'string' },
+          description: isEn
+            ? '3 to 5 crisp bullet points on real-world, industrial, medical, or synthesis uses in English.'
+            : 'Từ 3 đến 5 ý ngắn gọn về ứng dụng thực tế, công nghiệp, dược phẩm hoặc tổng hợp hữu cơ bằng tiếng Việt.',
+        },
+        safetySummary: {
+          type: 'string',
+          description: isEn
+            ? 'Concise 1-2 sentence safety & handling note in English matching GHS statements.'
+            : 'Lưu ý an toàn và xử lí ngắn gọn 1-2 câu bằng tiếng Việt bám sát cảnh báo GHS.',
+        },
+        ghsTags: {
+          type: 'array',
+          items: { type: 'string' },
+          description: isEn
+            ? 'Up to 4 short GHS hazard labels in English (e.g. Eye irritant, Flammable, Corrosive, or Low hazard).'
+            : 'Tối đa 4 nhãn cảnh báo nguy hại ngắn gọn bằng tiếng Việt (ví dụ: Kích ứng mắt, Dễ cháy, Ăn mòn, hoặc Nguy hại thấp).',
+        },
+        storageNote: {
+          type: 'string',
+          description: isEn
+            ? '1 short sentence on proper storage conditions in English.'
+            : '1 câu ngắn về điều kiện bảo quản an toàn bằng tiếng Việt.',
+        },
+      },
+      required: [
+        'displayName',
+        'overview',
+        'appearance',
+        'solubility',
+        'functionalGroups',
+        'characteristics',
+        'applications',
+        'safetySummary',
+        'ghsTags',
+        'storageNote',
+      ],
+    };
+  }
+
+  function extractJsonObject(rawText: string): unknown {
+    const trimmed = rawText.trim();
+    const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
+    const candidate = fenced ? fenced[1].trim() : trimmed;
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      const start = candidate.indexOf('{');
+      const end = candidate.lastIndexOf('}');
+      if (start !== -1 && end > start) {
+        return JSON.parse(candidate.slice(start, end + 1));
+      }
+      throw new Error('AI response is not valid JSON object.');
+    }
+  }
+
+  function sanitizeStringList(val: unknown, maxItems: number, maxLen: number): string[] {
+    if (!Array.isArray(val)) return [];
+    return val
+      .filter((item): item is string => typeof item === 'string')
+      .map((item) => item.trim().slice(0, maxLen))
+      .filter(Boolean)
+      .slice(0, maxItems);
+  }
+
+  app.post('/api/compound/resolve', async (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const lang: Language = body.lang === 'en' ? 'en' : 'vi';
+    const isEn = lang === 'en';
+    const query = sanitizeString(body.query, 140);
+
+    if (!query) {
+      res.status(400).json({ error: isEn ? 'Missing compound query.' : 'Thiếu tên chất cần tra cứu.' });
+      return;
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      res.status(503).json({
+        error: isEn
+          ? 'No Gemini API key configured on the server.'
+          : 'Chưa cấu hình khóa API Gemini trên máy chủ.',
+      });
+      return;
+    }
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        system_instruction:
+          'You convert chemical compound names from any language (especially Vietnamese, common names, or formulas) into the single best canonical English name recognized by PubChem. Return strictly JSON matching the schema.',
+        input: `Compound query: ${query}`,
+        store: false,
+        generation_config: { thinking_level: 'minimal' },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: RESOLVE_COMPOUND_SCHEMA,
+        },
+      });
+
+      const parsed = extractJsonObject(interaction.output_text ?? '') as {
+        englishName?: unknown;
+        isChemical?: unknown;
+      };
+      const englishName = sanitizeString(parsed.englishName, 120);
+      const isChemical = Boolean(parsed.isChemical && englishName);
+
+      res.json({ englishName, isChemical });
+    } catch (err) {
+      const { status, message } = getApiErrorInfo(err, lang);
+      console.error('[api/compound/resolve]', status, err instanceof Error ? err.message : err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+  app.post('/api/compound/summarize', async (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const lang: Language = body.lang === 'en' ? 'en' : 'vi';
+    const isEn = lang === 'en';
+    const rawComp = (body.compound ?? {}) as Record<string, unknown>;
+
+    const title = sanitizeString(rawComp.title, 140);
+    const molecularFormula = sanitizeString(rawComp.molecularFormula, 80);
+    if (!title && !molecularFormula) {
+      res.status(400).json({
+        error: isEn ? 'Missing compound metadata.' : 'Thiếu thông tin hợp chất để tóm tắt.',
+      });
+      return;
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      res.status(503).json({
+        error: isEn
+          ? 'AI summary is unavailable because no Gemini API key is configured on the server.'
+          : 'Chưa thể tạo tóm tắt AI vì máy chủ chưa có khóa API Gemini.',
+      });
+      return;
+    }
+
+    const facts = [
+      `Name: ${title}`,
+      rawComp.iupacName ? `IUPAC Name: ${sanitizeString(rawComp.iupacName, 180)}` : '',
+      molecularFormula ? `Molecular Formula: ${molecularFormula}` : '',
+      rawComp.molecularWeight ? `Molecular Weight: ${sanitizeString(rawComp.molecularWeight, 40)} g/mol` : '',
+      rawComp.cas ? `CAS: ${sanitizeString(rawComp.cas, 40)}` : '',
+      rawComp.boilingPoint ? `Boiling Point (PubChem): ${sanitizeString(rawComp.boilingPoint, 100)}` : '',
+      rawComp.meltingPoint ? `Melting Point (PubChem): ${sanitizeString(rawComp.meltingPoint, 100)}` : '',
+      rawComp.density ? `Density (PubChem): ${sanitizeString(rawComp.density, 100)}` : '',
+      rawComp.solubility ? `Solubility (PubChem): ${sanitizeString(rawComp.solubility, 140)}` : '',
+      rawComp.appearance ? `Appearance (PubChem): ${sanitizeString(rawComp.appearance, 140)}` : '',
+      rawComp.ghsSignalWord ? `GHS Signal Word: ${sanitizeString(rawComp.ghsSignalWord, 40)}` : '',
+      Array.isArray(rawComp.ghsHazards) && rawComp.ghsHazards.length > 0
+        ? `GHS Statements: ${sanitizeStringList(rawComp.ghsHazards, 6, 160).join(' | ')}`
+        : '',
+      rawComp.wikiExtract ? `Reference Extract: ${sanitizeString(rawComp.wikiExtract, 1200)}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+
+    const systemInstruction = isEn
+      ? [
+          'You are an accurate chemistry reference editor.',
+          'Write EVERYTHING strictly in natural, concise scientific English.',
+          'Ground every numeric property (formula, molar mass, boiling/melting point, density, CAS, GHS) in the supplied PubChem/Wikipedia facts. Do not invent numbers.',
+          'Use Unicode subscripts for chemical formulas (e.g., C₅H₇NO₂, H₂SO₄). Keep bullet points crisp and scannable.',
+          'Return strictly JSON matching the requested schema.',
+        ].join('\n')
+      : [
+          'Bạn là biên tập viên sổ tay Hóa học chính xác và dễ hiểu.',
+          'Viết TOÀN BỘ nội dung strictly bằng tiếng Việt tự nhiên, khoa học, chuẩn GDPT 2018 (tên nguyên tố/chất chuẩn IUPAC kèm tên Việt quen thuộc nếu phổ biến).',
+          'Bám sát tuyệt đối các số liệu thực nghiệm từ PubChem/Wikipedia được cung cấp; tuyệt đối không tự bịa số điểm sôi, nóng chảy hay CAS.',
+          'Dùng chỉ số dưới Unicode cho công thức hóa học (ví dụ: C₅H₇NO₂, H₂SO₄). Các gạch đầu dòng phải súc tích, dễ đọc lướt.',
+          'Trả về đúng đối tượng JSON theo schema yêu cầu.',
+        ].join('\n');
+
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        system_instruction: systemInstruction,
+        input: `Summarize the following chemical compound strictly in ${isEn ? 'English' : 'Vietnamese'}:\n\n${facts}`,
+        store: false,
+        generation_config: { thinking_level: 'minimal' },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: buildCompoundSummarySchema(isEn),
+        },
+      });
+
+      const parsed = extractJsonObject(interaction.output_text ?? '') as Record<string, unknown>;
+      const summary = {
+        lang,
+        displayName: sanitizeString(parsed.displayName, 140) || title,
+        overview: sanitizeString(parsed.overview, 640),
+        appearance: sanitizeString(parsed.appearance, 220),
+        solubility: sanitizeString(parsed.solubility, 180) || undefined,
+        functionalGroups: sanitizeStringList(parsed.functionalGroups, 4, 48),
+        characteristics: sanitizeStringList(parsed.characteristics, 5, 220),
+        applications: sanitizeStringList(parsed.applications, 6, 220),
+        safetySummary: sanitizeString(parsed.safetySummary, 420),
+        ghsTags: sanitizeStringList(parsed.ghsTags, 5, 48),
+        storageNote: sanitizeString(parsed.storageNote, 220),
+      };
+
+      if (!summary.overview) {
+        res.status(502).json({
+          error: isEn
+            ? 'AI returned an empty compound summary. Please try again.'
+            : 'AI không trả về nội dung tóm tắt. Vui lòng thử lại.',
+        });
+        return;
+      }
+
+      res.json({ model: 'gemini-helium', summary });
+    } catch (err) {
+      const { status, message } = getApiErrorInfo(err, lang);
+      console.error('[api/compound/summarize]', status, err instanceof Error ? err.message : err);
+      res.status(status).json({ error: message });
+    }
+  });
+
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const disableHmr = process.env.DISABLE_HMR === 'true';

@@ -40,6 +40,9 @@ const HandbookView = lazy(() =>
 const CompareView = lazy(() =>
   import('./components/CompareView').then((m) => ({ default: m.CompareView })),
 );
+const CompoundsView = lazy(() =>
+  import('./components/CompoundsView').then((m) => ({ default: m.CompoundsView })),
+);
 const BalancerView = lazy(() =>
   import('./components/BalancerView').then((m) => ({ default: m.BalancerView })),
 );
@@ -90,6 +93,7 @@ const NAV_ITEMS: ReadonlyArray<{
   { id: 'table', label: 'Bảng tuần hoàn', labelEn: 'Table', shortLabel: 'Bảng', shortLabelEn: 'Table' },
   { id: 'handbook', label: 'Sổ tay', labelEn: 'Handbook', shortLabel: 'Sổ tay', shortLabelEn: 'Handbook' },
   { id: 'compare', label: 'So sánh', labelEn: 'Compare', shortLabel: 'So sánh', shortLabelEn: 'Compare' },
+  { id: 'compounds', label: 'Tra cứu chất', labelEn: 'Compounds', shortLabel: 'Tra cứu', shortLabelEn: 'Lookup' },
   { id: 'balancer', label: 'Cân bằng', labelEn: 'Balancer', shortLabel: 'Cân bằng', shortLabelEn: 'Balancer' },
   { id: 'calculator', label: 'Máy tính', labelEn: 'Calculator', shortLabel: 'Máy tính', shortLabelEn: 'Calc' },
   { id: 'formulas', label: 'Công thức', labelEn: 'Formulas', shortLabel: 'Công thức', shortLabelEn: 'Formulas' },
@@ -414,10 +418,10 @@ export default function App() {
               <span>ChemAtlas</span>
             </button>
 
-            {/* Zone 2 (desktop): 8 clean single-line nav links */}
+            {/* Zone 2 (desktop): 9 clean single-line nav links */}
             <nav
               aria-label={t('Điều hướng chính', 'Main navigation')}
-              className="hidden items-center gap-2.5 xl:gap-4.5 lg:flex"
+              className="hidden items-center gap-2 xl:gap-3.5 lg:flex"
             >
               {NAV_ITEMS.map((item) => {
                 const active = view === item.id;
@@ -562,6 +566,10 @@ export default function App() {
                 onOpenElement={(z) => setActiveZ(z)}
                 appearanceControl={appearanceControl}
               />
+            )}
+
+            {view === 'compounds' && (
+              <CompoundsView appearanceControl={appearanceControl} />
             )}
 
             {view === 'balancer' && (
