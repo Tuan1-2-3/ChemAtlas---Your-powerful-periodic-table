@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { Printer, RotateCcw } from 'lucide-react';
 import {
   CATEGORIES,
@@ -71,6 +71,124 @@ const OVERLAY_TABS: ReadonlyArray<{ id: TableOverlay; label: string; labelEn: st
   { id: 'origin', label: 'Nguồn gốc', labelEn: 'Origin' },
 ];
 
+interface PeriodicTileProps {
+  el: ChemicalElement;
+  overlay: TableOverlay;
+  lang: 'vi' | 'en';
+  isEn: boolean;
+  isDark: boolean;
+  dimmed: boolean;
+  isInCompare: boolean;
+  stateNow: 'r' | 'l' | 'k' | '?';
+  onHoverStart: (z: number) => void;
+  onHoverEnd: (z: number) => void;
+  onOpen: (z: number) => void;
+}
+
+const PeriodicTile = memo(function PeriodicTile({
+  el,
+  overlay,
+  lang,
+  isEn,
+  isDark,
+  dimmed,
+  isInCompare,
+  stateNow,
+  onHoverStart,
+  onHoverEnd,
+  onOpen,
+}: PeriodicTileProps) {
+  let tileClass = CATEGORY_STYLES[el.category].tile;
+  let inlineHeatStyle: React.CSSProperties | undefined;
+  let bottomLabel: React.ReactNode = (
+    <EmphasisChemText
+      text={el.valence}
+      accentClass="font-bold text-rose-800 dark:text-rose-200"
+    />
+  );
+
+  if (overlay === 'block') {
+    tileClass = BLOCK_STYLES[el.block];
+    bottomLabel = (
+      <span className="font-mono font-bold">
+        {isEn ? `${el.block}-block` : `khối ${el.block}`}
+      </span>
+    );
+  } else if (overlay === 'electronegativity') {
+    const heat = getEnHeatStyle(el.enNum, isDark);
+    if (heat) {
+      tileClass = 'text-slate-950 dark:text-slate-50 border';
+      inlineHeatStyle = heat;
+    } else {
+      tileClass =
+        'bg-slate-200/50 border-slate-300/70 text-slate-500 dark:bg-slate-800/45 dark:border-slate-700 dark:text-slate-400';
+    }
+    bottomLabel = (
+      <span className="font-mono font-semibold tabular-nums">
+        {el.en === '—' ? '—' : `χ ${el.en}`}
+      </span>
+    );
+  } else if (overlay === 'temperature') {
+    tileClass = STATE_TILE_STYLES[stateNow];
+    bottomLabel = <span className="font-semibold">{getStateLabel(stateNow, lang)}</span>;
+  } else if (overlay === 'origin') {
+    tileClass = ORIGIN_TILE_STYLES[el.origin];
+    bottomLabel = <span className="font-mono font-bold">{getOriginShort(el.origin, lang)}</span>;
+  }
+
+  return (
+    <button
+      type="button"
+      data-z={el.z}
+      aria-label={
+        isEn
+          ? `${el.symbol} ${el.iupac}, Z=${el.z}, ${getStateLabel(stateNow, lang)}${el.isConfigException ? ', electron configuration exception' : ''}`
+          : `${el.symbol} ${el.iupac} ${el.vnName}, Z=${el.z}, ${getStateLabel(stateNow, lang)}${el.isConfigException ? ', ngoại lệ cấu hình electron' : ''}`
+      }
+      onMouseEnter={() => onHoverStart(el.z)}
+      onMouseLeave={() => onHoverEnd(el.z)}
+      onFocus={() => onHoverStart(el.z)}
+      onClick={() => onOpen(el.z)}
+      style={{
+        gridColumn: el.col + 1,
+        gridRow: el.row <= 7 ? el.row + 1 : el.row + 2,
+        ...inlineHeatStyle,
+      }}
+      className={`pt-tile relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-[10px] border px-[4px] py-[3px] text-left ${tileClass} ${
+        el.isPredicted ? 'border-dashed' : ''
+      } ${dimmed ? 'opacity-18 grayscale-[0.5]' : 'opacity-100'} ${
+        isInCompare ? 'accent-inset-ring' : ''
+      }`}
+    >
+      <div className="flex w-full items-baseline justify-between gap-0.5 leading-none">
+        <span className="font-mono text-[8.5px] font-bold tabular-nums opacity-85">
+          {el.z}
+        </span>
+        <span className="font-mono text-[7.5px] tabular-nums opacity-70 truncate">
+          {el.isConfigException ? '‡ ' : ''}
+          {el.mass}
+        </span>
+      </div>
+
+      <div
+        className={`w-full text-center text-[15px] font-extrabold leading-none tracking-tight ${
+          overlay === 'temperature' ? '' : STATE_TEXT_COLORS[el.state25]
+        }`}
+      >
+        {el.symbol}
+      </div>
+
+      <div className="w-full truncate text-center text-[7.5px] font-medium leading-none opacity-85">
+        {el.iupac}
+      </div>
+
+      <div className="w-full truncate border-t border-slate-900/10 pt-[2px] text-center text-[8px] leading-none dark:border-white/10">
+        {bottomLabel}
+      </div>
+    </button>
+  );
+});
+
 export function PeriodicTableView({
   overlay,
   onChangeOverlay,
@@ -113,13 +231,31 @@ export function PeriodicTableView({
     return ELEMENTS[hoveredZ - 1] ?? null;
   }, [hoveredZ]);
 
+  const compareSet = useMemo(() => new Set(compareList), [compareList]);
+
+  const handleHoverStart = useCallback((z: number) => {
+    setHoveredZ(z);
+  }, []);
+
+  const handleHoverEnd = useCallback((z: number) => {
+    setHoveredZ((curr) => (curr === z ? null : curr));
+  }, []);
+
+  const stateByZ = useMemo(() => {
+    const map = new Map<number, 'r' | 'l' | 'k' | '?'>();
+    for (const el of ELEMENTS) {
+      map.set(el.z, getStateAtCondition(el, temperatureC, pressureAtm));
+    }
+    return map;
+  }, [temperatureC, pressureAtm]);
+
   const stateCounts = useMemo(() => {
     const counts = { r: 0, l: 0, k: 0, '?': 0 };
-    for (const el of ELEMENTS) {
-      counts[getStateAtCondition(el, temperatureC, pressureAtm)]++;
+    for (const s of stateByZ.values()) {
+      counts[s]++;
     }
     return counts;
-  }, [temperatureC, pressureAtm]);
+  }, [stateByZ]);
 
   const clearAll = () => {
     onSelectCategory(null);
@@ -206,7 +342,7 @@ export function PeriodicTableView({
             onClick={onOpenPrint}
             aria-label={t('In bảng tuần hoàn', 'Print periodic table')}
             title={t('In bảng tuần hoàn', 'Print periodic table')}
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-slate-900/10 bg-white/55 text-slate-700 transition-colors hover:bg-white/90 dark:border-white/10 dark:bg-slate-800/55 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-900/10 bg-white/55 text-slate-700 transition-colors hover:bg-white/90 sm:h-8 sm:w-8 dark:border-white/10 dark:bg-slate-800/55 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             <Printer className="h-3.5 w-3.5" />
           </button>
@@ -530,103 +666,23 @@ export function PeriodicTableView({
               </span>
             </button>
 
-            {/* All 118 Element Tiles */}
-            {ELEMENTS.map((el) => {
-              const dimmed = hasFilter && !activeSet.has(el.z);
-              const stateNow = getStateAtCondition(el, temperatureC, pressureAtm);
-              const isInCompare = compareList.includes(el.z);
-
-              let tileClass = CATEGORY_STYLES[el.category].tile;
-              let inlineHeatStyle: React.CSSProperties | undefined;
-              let bottomLabel: React.ReactNode = (
-                <EmphasisChemText
-                  text={el.valence}
-                  accentClass="font-bold text-rose-800 dark:text-rose-200"
-                />
-              );
-
-              if (overlay === 'block') {
-                tileClass = BLOCK_STYLES[el.block];
-                bottomLabel = (
-                  <span className="font-mono font-bold">
-                    {isEn ? `${el.block}-block` : `khối ${el.block}`}
-                  </span>
-                );
-              } else if (overlay === 'electronegativity') {
-                const heat = getEnHeatStyle(el.enNum, isDark);
-                if (heat) {
-                  tileClass = 'text-slate-950 dark:text-slate-50 border';
-                  inlineHeatStyle = heat;
-                } else {
-                  tileClass =
-                    'bg-slate-200/50 border-slate-300/70 text-slate-500 dark:bg-slate-800/45 dark:border-slate-700 dark:text-slate-400';
-                }
-                bottomLabel = (
-                  <span className="font-mono font-semibold tabular-nums">
-                    {el.en === '—' ? '—' : `χ ${el.en}`}
-                  </span>
-                );
-              } else if (overlay === 'temperature') {
-                tileClass = STATE_TILE_STYLES[stateNow];
-                bottomLabel = <span className="font-semibold">{getStateLabel(stateNow, lang)}</span>;
-              } else if (overlay === 'origin') {
-                tileClass = ORIGIN_TILE_STYLES[el.origin];
-                bottomLabel = <span className="font-mono font-bold">{getOriginShort(el.origin, lang)}</span>;
-              }
-
-              return (
-                <button
-                  key={el.z}
-                  type="button"
-                  data-z={el.z}
-                  aria-label={
-                    isEn
-                      ? `${el.symbol} ${el.iupac}, Z=${el.z}, ${getStateLabel(stateNow, lang)}${el.isConfigException ? ', electron configuration exception' : ''}`
-                      : `${el.symbol} ${el.iupac} ${el.vnName}, Z=${el.z}, ${getStateLabel(stateNow, lang)}${el.isConfigException ? ', ngoại lệ cấu hình electron' : ''}`
-                  }
-                  onMouseEnter={() => setHoveredZ(el.z)}
-                  onMouseLeave={() => setHoveredZ((curr) => (curr === el.z ? null : curr))}
-                  onFocus={() => setHoveredZ(el.z)}
-                  onClick={() => onOpenElement(el.z)}
-                  style={{
-                    gridColumn: el.col + 1,
-                    gridRow: el.row <= 7 ? el.row + 1 : el.row + 2,
-                    ...inlineHeatStyle,
-                  }}
-                  className={`pt-tile relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-[10px] border px-[4px] py-[3px] text-left ${tileClass} ${
-                    el.isPredicted ? 'border-dashed' : ''
-                  } ${dimmed ? 'opacity-18 grayscale-[0.5]' : 'opacity-100'} ${
-                    isInCompare ? 'accent-inset-ring' : ''
-                  }`}
-                >
-                  <div className="flex w-full items-baseline justify-between gap-0.5 leading-none">
-                    <span className="font-mono text-[8.5px] font-bold tabular-nums opacity-85">
-                      {el.z}
-                    </span>
-                    <span className="font-mono text-[7.5px] tabular-nums opacity-70 truncate">
-                      {el.isConfigException ? '‡ ' : ''}
-                      {el.mass}
-                    </span>
-                  </div>
-
-                  <div
-                    className={`w-full text-center text-[15px] font-extrabold leading-none tracking-tight ${
-                      overlay === 'temperature' ? '' : STATE_TEXT_COLORS[el.state25]
-                    }`}
-                  >
-                    {el.symbol}
-                  </div>
-
-                  <div className="w-full truncate text-center text-[7.5px] font-medium leading-none opacity-85">
-                    {el.iupac}
-                  </div>
-
-                  <div className="w-full truncate border-t border-slate-900/10 pt-[2px] text-center text-[8px] leading-none dark:border-white/10">
-                    {bottomLabel}
-                  </div>
-                </button>
-              );
-            })}
+            {/* All 118 Element Tiles (memoized so hover preview never re-renders the grid) */}
+            {ELEMENTS.map((el) => (
+              <PeriodicTile
+                key={el.z}
+                el={el}
+                overlay={overlay}
+                lang={lang}
+                isEn={isEn}
+                isDark={isDark}
+                dimmed={hasFilter && !activeSet.has(el.z)}
+                isInCompare={compareSet.has(el.z)}
+                stateNow={stateByZ.get(el.z) ?? el.state25}
+                onHoverStart={handleHoverStart}
+                onHoverEnd={handleHoverEnd}
+                onOpen={onOpenElement}
+              />
+            ))}
           </div>
         </div>
       </div>

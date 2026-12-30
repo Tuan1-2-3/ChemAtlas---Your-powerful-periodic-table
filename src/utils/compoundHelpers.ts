@@ -341,6 +341,15 @@ const VI_PHRASE_REPLACEMENTS: ReadonlyArray<[RegExp, string]> = [
   [/\bin\s+chloroform\b/gi, 'trong chloroform'],
   [/\bless\s+dense\s+than\s+water\b/gi, 'nhẹ hơn nước'],
   [/\bdenser\s+than\s+water\b/gi, 'nặng hơn nước'],
+  [/\blighter\s+than\s+water\b/gi, 'nhẹ hơn nước'],
+  [/\bheavier\s+than\s+water\b/gi, 'nặng hơn nước'],
+  [/\blighter\s+than\s+air\b/gi, 'nhẹ hơn không khí'],
+  [/\bheavier\s+than\s+air\b/gi, 'nặng hơn không khí'],
+  [/\bwill\s+sink\b/gi, 'sẽ chìm'],
+  [/\bwill\s+float\b/gi, 'sẽ nổi'],
+  [/\bsinks\s+in\s+water\b/gi, 'chìm trong nước'],
+  [/\bfloats\s+(?:on|in)\s+water\b/gi, 'nổi trên nước'],
+  [/\bdecomposes\s+on\s+heating\b/gi, 'phân hủy khi đun nóng'],
   [/\broom\s+temperature\b/gi, 'nhiệt độ thường'],
   [/\bdeg\s*C\b/gi, '°C'],
   [/\bdeg\s*F\b/gi, '°F'],
@@ -735,6 +744,59 @@ export function projectMolecule3D(
       z: rz,
       scale: perspective,
     });
+  }
+  return out;
+}
+
+/**
+ * Softly thickens thin ~1px anti-aliased strokes in white-background skeletal
+ * formula PNGs so vertical/diagonal bonds never vanish when downscaled on mobile
+ * screens or inverted for Dark Mode. Pure white regions stay untouched and true
+ * CPK heteroatom hues (O red, N blue, S yellow, etc.) are preserved.
+ */
+export function reinforceThinStrokes(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  strength = 0.65,
+): Uint8ClampedArray<ArrayBuffer> {
+  const out = new Uint8ClampedArray(new ArrayBuffer(data.length));
+  out.set(data);
+  if (width < 3 || height < 3 || strength <= 0) return out;
+  const k = Math.min(1, strength);
+  const rowStride = width * 4;
+
+  for (let y = 1; y < height - 1; y += 1) {
+    const rowOff = y * rowStride;
+    for (let x = 1; x < width - 1; x += 1) {
+      const idx = rowOff + x * 4;
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+      const curLum = r * 0.299 + g * 0.587 + b * 0.114;
+      // Already solid ink — leave as-is to preserve crisp atom letterforms.
+      if (curLum < 60) continue;
+
+      const neighbors = [idx - 4, idx + 4, idx - rowStride, idx + rowStride];
+      let bestIdx = idx;
+      let minLum = curLum;
+      for (const nIdx of neighbors) {
+        const nr = data[nIdx];
+        const ng = data[nIdx + 1];
+        const nb = data[nIdx + 2];
+        const nLum = nr * 0.299 + ng * 0.587 + nb * 0.114;
+        if (nLum < minLum) {
+          minLum = nLum;
+          bestIdx = nIdx;
+        }
+      }
+
+      if (bestIdx !== idx && curLum - minLum > 24) {
+        out[idx] = Math.round(r + (data[bestIdx] - r) * k);
+        out[idx + 1] = Math.round(g + (data[bestIdx + 1] - g) * k);
+        out[idx + 2] = Math.round(b + (data[bestIdx + 2] - b) * k);
+      }
+    }
   }
   return out;
 }

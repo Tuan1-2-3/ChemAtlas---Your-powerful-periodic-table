@@ -1,10 +1,124 @@
+import { MATERIAL_PALETTES, type PaletteMeta } from '../data/palettes';
 import type {
   ElectronBlock,
   ElementCategory,
   ElementOrigin,
   ElementState,
+  PaletteId,
 } from '../types/chemistry';
 import { getElectronegativityRatio } from './chemistry';
+
+export interface ThemeTransitionOrigin {
+  x: number;
+  y: number;
+  radius: number;
+}
+
+export interface ThemeTransitionTrigger {
+  clientX?: number;
+  clientY?: number;
+  rect?: { left: number; top: number; width: number; height: number } | null;
+}
+
+export const THEME_TRANSITION_DURATION_MS = 250;
+export const THEME_TRANSITION_EASING = 'cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+
+/**
+ * Resolves the circular reveal center (x, y) and max corner radius covering the viewport.
+ * Falls back from pointer coordinates to trigger element center (for keyboard activation)
+ * and finally to viewport center.
+ */
+export function resolveThemeTransitionOrigin(
+  trigger: ThemeTransitionTrigger | undefined,
+  viewportWidth: number,
+  viewportHeight: number,
+): ThemeTransitionOrigin {
+  const safeW = Math.max(1, Number.isFinite(viewportWidth) ? viewportWidth : 0);
+  const safeH = Math.max(1, Number.isFinite(viewportHeight) ? viewportHeight : 0);
+
+  let x = safeW * 0.5;
+  let y = safeH * 0.5;
+
+  const hasPointerCoords =
+    typeof trigger?.clientX === 'number' &&
+    typeof trigger?.clientY === 'number' &&
+    Number.isFinite(trigger.clientX) &&
+    Number.isFinite(trigger.clientY) &&
+    !(trigger.clientX === 0 && trigger.clientY === 0 && Boolean(trigger.rect));
+
+  if (hasPointerCoords) {
+    x = Math.min(safeW, Math.max(0, trigger!.clientX!));
+    y = Math.min(safeH, Math.max(0, trigger!.clientY!));
+  } else if (trigger?.rect) {
+    const { left, top, width, height } = trigger.rect;
+    if (
+      Number.isFinite(left) &&
+      Number.isFinite(top) &&
+      Number.isFinite(width) &&
+      Number.isFinite(height)
+    ) {
+      x = Math.min(safeW, Math.max(0, left + width * 0.5));
+      y = Math.min(safeH, Math.max(0, top + height * 0.5));
+    }
+  }
+
+  const radius = Math.ceil(
+    Math.hypot(Math.max(x, safeW - x), Math.max(y, safeH - y)),
+  );
+
+  return { x, y, radius };
+}
+
+export function extractThemeTransitionTrigger(
+  ev?: {
+    clientX?: number;
+    clientY?: number;
+    currentTarget?: { getBoundingClientRect?: () => DOMRect } | null;
+  } | null,
+): ThemeTransitionTrigger | undefined {
+  if (!ev) return undefined;
+  const rect = ev.currentTarget?.getBoundingClientRect?.() ?? null;
+  return {
+    clientX: ev.clientX,
+    clientY: ev.clientY,
+    rect: rect
+      ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+      : null,
+  };
+}
+
+export function shouldUseCircularThemeTransition(options: {
+  hasStartViewTransition: boolean;
+  prefersReducedMotion: boolean;
+  visualChange: boolean;
+}): boolean {
+  return (
+    options.visualChange &&
+    options.hasStartViewTransition &&
+    !options.prefersReducedMotion
+  );
+}
+
+/**
+ * Returns the CSS `color-scheme` value that keeps Light mode immune to
+ * mobile browser Auto-Dark / Force-Dark inversion (`only light`), while
+ * declaring native `dark` support when Dark mode is active.
+ */
+export function resolveColorSchemeValue(isDark: boolean): 'dark' | 'only light' {
+  return isDark ? 'dark' : 'only light';
+}
+
+export function resolveThemeColorMeta(
+  palette: PaletteId,
+  isDark: boolean,
+  dynamicMeta?: PaletteMeta | null,
+): string {
+  if (palette === 'dynamic' && dynamicMeta) {
+    return isDark ? dynamicMeta.canvasDark : dynamicMeta.swatchLight;
+  }
+  const paletteMeta = MATERIAL_PALETTES.find((p) => p.id === palette) ?? MATERIAL_PALETTES[0];
+  return isDark ? paletteMeta.canvasDark : paletteMeta.swatchLight;
+}
 
 // Harmonious Material You × Liquid Glass category tones (Light & Dark calibrated)
 export const CATEGORY_STYLES: Record<

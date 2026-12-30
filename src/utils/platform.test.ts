@@ -3,10 +3,14 @@ import assert from 'node:assert/strict';
 import {
   buildApiUrl,
   canUseAiQuizEndpoint,
+  DYNAMIC_PALETTE_CACHE_KEY,
+  getNativeDynamicThemeBundle,
   getNativeSafeAreaInsets,
   isCapacitorNative,
+  isMaterialYouSupported,
   isTouchPrimaryDevice,
   normalizeApiBaseUrl,
+  resolveEffectivePalette,
   shouldRegisterServiceWorker,
   syncNativeStatusBarStyle,
   triggerPrint,
@@ -184,3 +188,59 @@ test('syncNativeStatusBarStyle and getNativeSafeAreaInsets call AndroidSystemUI 
   );
 });
 
+test('Material You dynamic palette hides on Web and Android < 12 and activates on Android 12+ only', () => {
+  // Web browser (no AndroidSystemUI)
+  assert.equal(isMaterialYouSupported({}), false);
+  assert.equal(getNativeDynamicThemeBundle({}), null);
+  assert.equal(resolveEffectivePalette('dynamic', {}), 'ocean');
+  assert.equal(resolveEffectivePalette('emerald', {}), 'emerald');
+
+  // Android < 12 (API < 31)
+  const android11 = {
+    AndroidSystemUI: {
+      isMaterialYouSupported: () => false,
+      getMaterialYouColorsJson: () => '',
+    },
+  };
+  assert.equal(isMaterialYouSupported(android11), false);
+  assert.equal(resolveEffectivePalette('dynamic', android11), 'ocean');
+
+  // Android 12+ with malformed/empty payload falls back safely
+  const brokenAndroid12 = {
+    AndroidSystemUI: {
+      isMaterialYouSupported: () => true,
+      getMaterialYouColorsJson: () => '{}',
+    },
+  };
+  assert.equal(isMaterialYouSupported(brokenAndroid12), false);
+  assert.equal(resolveEffectivePalette('dynamic', brokenAndroid12), 'ocean');
+
+  // Valid Android 12+ (API 31+)
+  let cachedKey = '';
+  let cachedVal = '';
+  const validPayload = JSON.stringify({
+    a1_200: '#93c5fd',
+    a1_600: '#1d4ed8',
+    a2_200: '#bfdbfe',
+    n1_50: '#f4f7fc',
+    n1_1000: '#090e17',
+  });
+  const android12 = {
+    AndroidSystemUI: {
+      isMaterialYouSupported: () => true,
+      getMaterialYouColorsJson: () => validPayload,
+    },
+    localStorage: {
+      setItem: (k: string, v: string) => {
+        cachedKey = k;
+        cachedVal = v;
+      },
+    },
+  };
+  assert.equal(isMaterialYouSupported(android12), true);
+  assert.equal(resolveEffectivePalette('dynamic', android12), 'dynamic');
+  const bundle = getNativeDynamicThemeBundle(android12);
+  assert.ok(bundle);
+  assert.equal(cachedKey, DYNAMIC_PALETTE_CACHE_KEY);
+  assert.equal(cachedVal, validPayload);
+});

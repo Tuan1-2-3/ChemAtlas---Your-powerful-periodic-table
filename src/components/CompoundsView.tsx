@@ -79,7 +79,7 @@ function MetricTile({
   mono?: boolean;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-900/8 bg-white/55 px-4 py-3.5 dark:border-white/10 dark:bg-slate-900/40">
+    <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-tonal)] px-4 py-3.5">
       <div className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400">{label}</div>
       <div
         className={`mt-1 text-[16px] leading-snug font-semibold text-slate-950 break-words sm:text-[18px] dark:text-white ${
@@ -121,6 +121,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
   const lookupAbortRef = useRef<AbortController | null>(null);
   const aiAbortRef = useRef<AbortController | null>(null);
   const searchWrapRef = useRef<HTMLDivElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
   // Close autocomplete when clicking outside
   useEffect(() => {
@@ -216,6 +217,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
     return () => {
       lookupAbortRef.current?.abort();
       aiAbortRef.current?.abort();
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
     };
   }, []);
 
@@ -273,7 +275,11 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
     try {
       await navigator.clipboard.writeText(value);
       setCopiedKey(key);
-      setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1800);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(
+        () => setCopiedKey((prev) => (prev === key ? null : prev)),
+        1800,
+      );
     } catch {
       // Clipboard API may be unavailable in restricted contexts
     }
@@ -355,7 +361,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                 'e.g. aspirin, H₂SO₄, glucose...',
               )}
               aria-label={t('Tên chất, công thức hoặc số CAS', 'Compound name, formula, or CAS number')}
-              className="h-11 w-full appearance-none rounded-xl border border-slate-900/15 bg-white pr-10 pl-10 text-sm text-slate-950 outline-none transition-[border-color,box-shadow] placeholder:text-slate-400 focus:border-[var(--accent-primary)] focus:ring-2 focus:ring-[var(--accent-ring)] focus:outline-none focus-visible:outline-none dark:border-white/15 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-500"
+              className="h-11 w-full appearance-none rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-stage)] pr-10 pl-10 text-sm text-slate-950 outline-none transition-[border-color,box-shadow] placeholder:text-slate-400 focus:border-[var(--accent-primary)] focus:ring-2 focus:ring-[var(--accent-ring)] focus:outline-none focus-visible:outline-none dark:text-white dark:placeholder:text-slate-500"
             />
             {queryInput && (
               <button
@@ -375,7 +381,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
               <ul
                 role="listbox"
                 aria-label={t('Gợi ý hợp chất từ PubChem', 'PubChem compound suggestions')}
-                className="absolute top-full right-0 left-0 z-50 mt-1.5 max-h-72 overflow-y-auto rounded-2xl border border-slate-200 bg-white py-1.5 shadow-xl dark:border-white/15 dark:bg-slate-900"
+                className="absolute top-full right-0 left-0 z-50 mt-1.5 max-h-72 overflow-y-auto rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-glass-strong)] py-1.5 shadow-xl"
               >
                 {suggestions.map((item) => (
                   <li key={item}>
@@ -413,7 +419,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
               key={preset.query}
               type="button"
               onClick={() => void runSearch(preset.query)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-900/10 bg-white/65 px-2.5 py-1 font-medium text-slate-700 transition-colors hover:border-[var(--accent-border)] hover:text-slate-950 whitespace-nowrap shrink-0 dark:border-white/12 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:text-white"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-tonal)] px-2.5 py-1 font-medium text-slate-700 transition-colors hover:border-[var(--accent-border)] hover:text-slate-950 whitespace-nowrap shrink-0 dark:text-slate-200 dark:hover:text-white"
             >
               <span>{isEn ? preset.labelEn : preset.labelVi}</span>
               <span className="font-mono text-[10.5px] text-slate-400 dark:text-slate-400">
@@ -485,7 +491,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                 <button
                   type="button"
                   onClick={() => void handleCopy('formula', formattedFormula)}
-                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-900/12 bg-white/75 px-3 text-xs font-semibold text-slate-800 transition-colors hover:bg-white whitespace-nowrap shrink-0 dark:border-white/15 dark:bg-slate-800/70 dark:text-slate-100 dark:hover:bg-slate-800"
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-tonal)] px-3 text-xs font-semibold text-slate-800 transition-colors hover:border-[var(--accent-border)] whitespace-nowrap shrink-0 dark:text-slate-100"
                 >
                   {copiedKey === 'formula' ? (
                     <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -503,7 +509,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                 href={record.pubchemUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-900/12 bg-white/75 px-3 text-xs font-semibold text-slate-800 transition-colors hover:bg-white whitespace-nowrap shrink-0 dark:border-white/15 dark:bg-slate-800/70 dark:text-slate-100 dark:hover:bg-slate-800"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-tonal)] px-3 text-xs font-semibold text-slate-800 transition-colors hover:border-[var(--accent-border)] whitespace-nowrap shrink-0 dark:text-slate-100"
               >
                 <span>PubChem</span>
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -513,7 +519,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                   href={primaryWiki.pageUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-900/12 bg-white/75 px-3 text-xs font-semibold text-slate-800 transition-colors hover:bg-white whitespace-nowrap shrink-0 dark:border-white/15 dark:bg-slate-800/70 dark:text-slate-100 dark:hover:bg-slate-800"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-tonal)] px-3 text-xs font-semibold text-slate-800 transition-colors hover:border-[var(--accent-border)] whitespace-nowrap shrink-0 dark:text-slate-100"
                 >
                   <span>Wikipedia ({primaryWiki.lang.toUpperCase()})</span>
                   <ExternalLink className="h-3.5 w-3.5" />
@@ -524,13 +530,13 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
 
           {/* Two-Zone Hero Stage: Structure (left) + Metrics (right) */}
           <div className="mt-5 grid items-stretch gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-            {/* Structure Stage (always crisp light canvas so bonds stay razor-sharp in Dark Mode) */}
-            <div className="flex flex-col rounded-2xl border border-slate-200/90 bg-white p-3.5 text-slate-900 shadow-xs">
+            {/* Structure Stage (adapts cleanly to Light & Dark Mode while keeping CPK colors true) */}
+            <div className="flex flex-col rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-stage)] p-3.5 text-slate-900 shadow-xs dark:text-slate-100">
               <div className="mb-2.5 flex items-center justify-between gap-2">
                 <div
                   role="tablist"
                   aria-label={t('Chế độ xem cấu trúc', 'Structure view mode')}
-                  className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[var(--surface-stage-muted)] p-1"
                 >
                   <button
                     type="button"
@@ -539,8 +545,8 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                     onClick={() => setStructureTab('2d')}
                     className={`cursor-pointer rounded-md px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                       structureTab === '2d'
-                        ? 'bg-white text-slate-950 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-950'
+                        ? 'bg-[var(--surface-stage)] text-slate-950 shadow-xs dark:text-white'
+                        : 'text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white'
                     }`}
                   >
                     {t('Cấu trúc 2D', '2D Structure')}
@@ -552,8 +558,8 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                     onClick={() => setStructureTab('3d')}
                     className={`cursor-pointer rounded-md px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                       structureTab === '3d'
-                        ? 'bg-white text-slate-950 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-950'
+                        ? 'bg-[var(--surface-stage)] text-slate-950 shadow-xs dark:text-white'
+                        : 'text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white'
                     }`}
                   >
                     {t('Mô hình 3D', '3D Model')}
@@ -566,7 +572,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                     onClick={() => setZoomOpen(true)}
                     aria-label={t('Phóng to ảnh cấu trúc 2D', 'Zoom 2D structure image')}
                     title={t('Phóng to', 'Zoom')}
-                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950"
+                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-stage-muted)] text-slate-600 transition-colors hover:brightness-95 hover:text-slate-950 dark:text-slate-300 dark:hover:brightness-110 dark:hover:text-white"
                   >
                     <Maximize2 className="h-3.5 w-3.5" />
                   </button>
@@ -576,8 +582,8 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
               <div className="flex flex-1 items-center justify-center">
                 {structureTab === '2d' ? (
                   img2dFailed ? (
-                    <div className="flex min-h-[260px] w-full flex-col items-center justify-center rounded-xl bg-slate-50 px-4 text-center text-slate-500">
-                      <Atom className="h-10 w-10 text-slate-400" />
+                    <div className="flex min-h-[260px] w-full flex-col items-center justify-center rounded-xl bg-[var(--surface-stage-muted)] px-4 text-center text-slate-500 dark:text-slate-400">
+                      <Atom className="h-10 w-10 text-slate-400 dark:text-slate-500" />
                       <p className="mt-2 text-sm font-medium">
                         {t('Không tải được ảnh cấu trúc 2D', '2D structure image unavailable')}
                       </p>
@@ -587,7 +593,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                     <button
                       type="button"
                       onClick={() => setZoomOpen(true)}
-                      className="flex min-h-[190px] w-full cursor-zoom-in items-center justify-center rounded-xl bg-white p-3 sm:min-h-[250px] sm:p-4"
+                      className="flex min-h-[190px] w-full cursor-zoom-in items-center justify-center rounded-xl bg-transparent p-3 sm:min-h-[250px] sm:p-4"
                     >
                       <AutoCroppedStructureImg
                         src={record.image2dUrl}
@@ -596,14 +602,14 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                           `2D skeletal structure of ${record.title}`,
                         )}
                         onError={() => setImg2dFailed(true)}
-                        className="max-h-[230px] w-full max-w-[92%] object-contain brightness-[1.06] contrast-[1.08] mix-blend-multiply sm:max-h-[260px]"
+                        className="max-h-[230px] w-full max-w-[92%] object-contain brightness-[1.04] contrast-[1.04] mix-blend-multiply dark:brightness-100 dark:contrast-100 dark:invert dark:hue-rotate-180 dark:mix-blend-lighten sm:max-h-[260px]"
                       />
                     </button>
                   )
                 ) : record.molecule3d ? (
                   <Molecule3DCanvas data={record.molecule3d} compoundTitle={record.title} />
                 ) : !img3dFailed ? (
-                  <div className="flex min-h-[260px] w-full items-center justify-center rounded-xl bg-slate-50 p-2 sm:min-h-[300px]">
+                  <div className="flex min-h-[260px] w-full items-center justify-center rounded-xl bg-[var(--surface-stage)] p-2 sm:min-h-[300px]">
                     <img
                       src={record.image3dFallbackUrl}
                       alt={t(
@@ -612,12 +618,12 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                       )}
                       referrerPolicy="no-referrer"
                       onError={() => setImg3dFailed(true)}
-                      className="max-h-[280px] w-auto max-w-full object-contain"
+                      className="max-h-[280px] w-auto max-w-full object-contain brightness-[1.04] contrast-[1.06] mix-blend-multiply dark:brightness-[1.08] dark:contrast-[1.1] dark:invert dark:hue-rotate-180 dark:mix-blend-lighten"
                     />
                   </div>
                 ) : (
-                  <div className="flex min-h-[260px] w-full flex-col items-center justify-center rounded-xl bg-slate-50 px-4 text-center text-slate-500">
-                    <Atom className="h-10 w-10 text-slate-400" />
+                  <div className="flex min-h-[260px] w-full flex-col items-center justify-center rounded-xl bg-[var(--surface-stage-muted)] px-4 text-center text-slate-500 dark:text-slate-400">
+                    <Atom className="h-10 w-10 text-slate-400 dark:text-slate-500" />
                     <p className="mt-2 text-sm font-medium">
                       {t(
                         'PubChem chưa có tọa độ 3D cho chất này.',
@@ -663,7 +669,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
               </div>
 
               {/* SMILES + extra physicochemical strip */}
-              <div className="rounded-2xl border border-slate-900/8 bg-white/55 px-4 py-3 dark:border-white/10 dark:bg-slate-900/40">
+              <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-tonal)] px-4 py-3">
                 {record.smiles && (
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
@@ -677,7 +683,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                     <button
                       type="button"
                       onClick={() => void handleCopy('smiles', record.smiles!)}
-                      className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-slate-900/10 bg-white/80 px-2.5 text-[11.5px] font-semibold text-slate-700 hover:bg-white whitespace-nowrap shrink-0 dark:border-white/12 dark:bg-slate-800 dark:text-slate-200"
+                      className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-stage)] px-2.5 text-[11.5px] font-semibold text-slate-700 hover:border-[var(--accent-border)] whitespace-nowrap shrink-0 dark:text-slate-200"
                     >
                       {copiedKey === 'smiles' ? (
                         <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -951,7 +957,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
             {history.map((item) => (
               <div
                 key={item.cid}
-                className="flex items-center justify-between gap-2 rounded-xl border border-slate-900/8 bg-white/60 px-3 py-2 transition-colors hover:bg-white/90 dark:border-white/10 dark:bg-slate-900/45 dark:hover:bg-slate-900/75"
+                className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-tonal)] px-3 py-2 transition-colors hover:border-[var(--accent-border)]"
               >
                 <button
                   type="button"
@@ -986,33 +992,33 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
           aria-modal="true"
           aria-label={t(`Phóng to cấu trúc 2D của ${record.title}`, `Zoomed 2D structure of ${record.title}`)}
           onClick={() => setZoomOpen(false)}
-          className="safe-modal-pad fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-sm"
+          className="safe-modal-pad fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="safe-modal-card flex w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
+            className="safe-modal-card flex w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-[var(--border-hairline)] bg-[var(--surface-stage)] shadow-2xl"
           >
-            <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5">
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
               <div className="min-w-0">
-                <h3 className="truncate font-display text-base font-bold text-slate-950">
+                <h3 className="truncate font-display text-base font-bold text-slate-950 dark:text-white">
                   {activeAi?.displayName || record.title}
                 </h3>
-                <p className="font-mono text-xs text-slate-500">{formattedFormula}</p>
+                <p className="font-mono text-xs text-slate-500 dark:text-slate-400">{formattedFormula}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setZoomOpen(false)}
                 aria-label={t('Đóng', 'Close')}
-                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100"
+                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-stage-muted)] text-slate-700 hover:brightness-95 dark:text-slate-200 dark:hover:brightness-110"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="flex flex-1 items-center justify-center overflow-auto bg-white p-5 sm:p-7">
+            <div className="flex flex-1 items-center justify-center overflow-auto bg-[var(--surface-stage)] p-5 sm:p-7">
               <AutoCroppedStructureImg
                 src={record.image2dUrl}
                 alt={t(`Công thức cấu tạo 2D của ${record.title}`, `2D skeletal structure of ${record.title}`)}
-                className="max-h-[65vh] w-full max-w-[94%] object-contain brightness-[1.06] contrast-[1.08] mix-blend-multiply"
+                className="max-h-[65vh] w-full max-w-[94%] object-contain brightness-[1.04] contrast-[1.04] mix-blend-multiply dark:brightness-100 dark:contrast-100 dark:invert dark:hue-rotate-180 dark:mix-blend-lighten"
               />
             </div>
           </div>

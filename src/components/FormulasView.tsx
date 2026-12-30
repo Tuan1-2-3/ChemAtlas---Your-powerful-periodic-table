@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookMarked,
@@ -206,6 +206,13 @@ export function FormulasView({
   const [query, setQuery] = useState<string>('');
   const [pinnedIds, setPinnedIds] = useState<string[]>(loadFavorites);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -233,7 +240,8 @@ export function FormulasView({
     try {
       await navigator.clipboard.writeText(formatCopyText(item));
       setCopiedId(item.id);
-      window.setTimeout(() => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
         setCopiedId((current) => (current === item.id ? null : current));
       }, 1500);
     } catch {

@@ -151,6 +151,7 @@ và thay bằng nội dung sau:
 package app.chematlas.periodic;
 
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -160,6 +161,7 @@ import android.print.PrintManager;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -208,6 +210,7 @@ public class MainActivity extends BridgeActivity {
                 });
                 ViewCompat.requestApplyInsets(contentView);
             }
+            notifyMaterialYouPaletteChanged(webView);
         }
     }
 
@@ -219,7 +222,17 @@ public class MainActivity extends BridgeActivity {
             if (contentView != null) {
                 ViewCompat.requestApplyInsets(contentView);
             }
-            injectSafeAreaInsets(this.bridge.getWebView());
+            WebView webView = this.bridge.getWebView();
+            injectSafeAreaInsets(webView);
+            notifyMaterialYouPaletteChanged(webView);
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (this.bridge != null && this.bridge.getWebView() != null) {
+            notifyMaterialYouPaletteChanged(this.bridge.getWebView());
         }
     }
 
@@ -242,6 +255,69 @@ public class MainActivity extends BridgeActivity {
         webView.post(() -> webView.evaluateJavascript(js, null));
     }
 
+    private void notifyMaterialYouPaletteChanged(WebView webView) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return;
+        }
+        webView.post(() -> webView.evaluateJavascript(
+            "window.dispatchEvent(new CustomEvent('chematlas:native-palette-change'));",
+            null
+        ));
+    }
+
+    private String readSystemColorHex(int resId) {
+        try {
+            int color = ContextCompat.getColor(this, resId);
+            return String.format(Locale.US, "#%06x", color & 0xFFFFFF);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private void appendSystemColor(StringBuilder sb, String key, int resId) {
+        String hex = readSystemColorHex(resId);
+        if (hex == null) return;
+        if (sb.length() > 1) {
+            sb.append(',');
+        }
+        sb.append('"').append(key).append("\":\"").append(hex).append('"');
+    }
+
+    private String getMaterialYouColorsJson() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder("{");
+        appendSystemColor(sb, "a1_100", android.R.color.system_accent1_100);
+        appendSystemColor(sb, "a1_200", android.R.color.system_accent1_200);
+        appendSystemColor(sb, "a1_500", android.R.color.system_accent1_500);
+        appendSystemColor(sb, "a1_600", android.R.color.system_accent1_600);
+        appendSystemColor(sb, "a1_700", android.R.color.system_accent1_700);
+        appendSystemColor(sb, "a1_900", android.R.color.system_accent1_900);
+        appendSystemColor(sb, "a2_100", android.R.color.system_accent2_100);
+        appendSystemColor(sb, "a2_200", android.R.color.system_accent2_200);
+        appendSystemColor(sb, "a2_500", android.R.color.system_accent2_500);
+        appendSystemColor(sb, "a2_700", android.R.color.system_accent2_700);
+        appendSystemColor(sb, "a3_200", android.R.color.system_accent3_200);
+        appendSystemColor(sb, "a3_400", android.R.color.system_accent3_400);
+        appendSystemColor(sb, "a3_600", android.R.color.system_accent3_600);
+        appendSystemColor(sb, "n1_10", android.R.color.system_neutral1_10);
+        appendSystemColor(sb, "n1_50", android.R.color.system_neutral1_50);
+        appendSystemColor(sb, "n1_100", android.R.color.system_neutral1_100);
+        appendSystemColor(sb, "n1_200", android.R.color.system_neutral1_200);
+        appendSystemColor(sb, "n1_800", android.R.color.system_neutral1_800);
+        appendSystemColor(sb, "n1_900", android.R.color.system_neutral1_900);
+        appendSystemColor(sb, "n1_1000", android.R.color.system_neutral1_1000);
+        appendSystemColor(sb, "n2_50", android.R.color.system_neutral2_50);
+        appendSystemColor(sb, "n2_100", android.R.color.system_neutral2_100);
+        appendSystemColor(sb, "n2_200", android.R.color.system_neutral2_200);
+        appendSystemColor(sb, "n2_700", android.R.color.system_neutral2_700);
+        appendSystemColor(sb, "n2_800", android.R.color.system_neutral2_800);
+        appendSystemColor(sb, "n2_900", android.R.color.system_neutral2_900);
+        sb.append("}");
+        return sb.toString();
+    }
+
     private static class AndroidSystemUIBridge {
         private final MainActivity activity;
 
@@ -262,6 +338,16 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public int getSafeAreaBottomDp() {
             return activity.safeBottomDp;
+        }
+
+        @JavascriptInterface
+        public boolean isMaterialYouSupported() {
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
+        }
+
+        @JavascriptInterface
+        public String getMaterialYouColorsJson() {
+            return activity.getMaterialYouColorsJson();
         }
     }
 

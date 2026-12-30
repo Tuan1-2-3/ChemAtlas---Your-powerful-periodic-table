@@ -1,8 +1,17 @@
 import 'dotenv/config';
+import fs from 'fs';
 import path from 'path';
+import zlib from 'zlib';
 import { fileURLToPath } from 'url';
-import express, { type Request, type Response } from 'express';
+import express, { type Request, type Response, type NextFunction } from 'express';
 import { GoogleGenAI } from '@google/genai';
+import {
+  DEFAULT_FAST_AI_MODELS,
+  ModelCooldownTracker,
+  parseConfiguredAiModels,
+  runWithModelFallback,
+  type SupportedThinkingLevel,
+} from './server/aiFallback.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -204,8 +213,8 @@ function getApiErrorInfo(err: unknown, lang: Language): { status: number; messag
     return {
       status: 429,
       message: isEn
-        ? 'AI rate limit reached (429). Please wait a moment and try again, or switch to offline quiz mode.'
-        : 'Đã tạm vượt hạn mức gọi AI (429). Vui lòng đợi vài giây rồi thử lại hoặc dùng chế độ câu hỏi offline nhanh.',
+        ? 'All configured AI models temporarily hit rate limits (429). Please wait a moment and try again, or switch to offline quiz mode.'
+        : 'Các mô hình AI chính và dự phòng đều tạm chạm hạn mức (429). Vui lòng đợi ít giây rồi thử lại hoặc dùng chế độ câu hỏi offline nhanh.',
     };
   }
   if (statusMatch === 404 || /NOT_FOUND/i.test(raw)) {
@@ -216,6 +225,14 @@ function getApiErrorInfo(err: unknown, lang: Language): { status: number; messag
         : 'Không tìm thấy mô hình AI yêu cầu. Vui lòng thử lại sau.',
     };
   }
+  if (statusMatch === 504 || /AI_TIMEOUT/i.test(raw)) {
+    return {
+      status: 504,
+      message: isEn
+        ? 'All AI models timed out. Please try again in a moment.'
+        : 'Các mô hình AI đều phản hồi quá thời gian chờ. Vui lòng thử lại sau giây lát.',
+    };
+  }
   return {
     status: 500,
     message: isEn
@@ -223,6 +240,190 @@ function getApiErrorInfo(err: unknown, lang: Language): { status: number; messag
       : 'Không thể tạo bộ câu hỏi từ AI lúc này. Vui lòng thử lại hoặc chuyển sang chế độ offline nhanh.',
   };
 }
+
+const AI_TIMEOUT_MS = 22_000;
+const COMPOUND_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+const COMPOUND_CACHE_MAX_ENTRIES = 150;
+const AI_MODELS = parseConfiguredAiModels(process.env.GEMINI_FALLBACK_MODELS);
+const FAST_AI_MODELS = parseConfiguredAiModels(
+  process.env.GEMINI_FALLBACK_MODELS,
+  DEFAULT_FAST_AI_MODELS,
+);
+const aiCooldownTracker = new ModelCooldownTracker();
+
+function logAiFailover(
+  route: string,
+  info: { failedModel: string; nextModel?: string; reason: string; cooldownMs: number; error: unknown },
+): void {
+  const secs = Math.round(info.cooldownMs / 1000);
+  const detail = info.error instanceof Error ? info.error.message : String(info.error ?? '');
+  if (info.nextModel) {
+    console.info(
+      `[ai-fallback] ${route}: ${info.failedModel} failed (${info.reason}: ${detail.slice(0, 80)}), cooling down ${secs}s -> trying ${info.nextModel}`,
+    );
+  } else {
+    console.warn(
+      `[ai-fallback] ${route}: ${info.failedModel} failed (${info.reason}: ${detail.slice(0, 80)}), cooling down ${secs}s (no more backups)`,
+    );
+  }
+}
+
+let cachedAiClient: { apiKey: string; client: GoogleGenAI } | null = null;
+function getAiClient(apiKey: string): GoogleGenAI {
+  if (!cachedAiClient || cachedAiClient.apiKey !== apiKey) {
+    cachedAiClient = {
+      apiKey,
+      client: new GoogleGenAI({
+        apiKey,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      }),
+    };
+  }
+  return cachedAiClient.client;
+}
+
+async function withTimeout<T>(promise: Promise<T>, ms = AI_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('AI_TIMEOUT')), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+class BoundedTtlCache<T> {
+  private map = new Map<string, { value: T; expiresAt: number }>();
+  private readonly maxEntries: number;
+  private readonly ttlMs: number;
+
+  constructor(maxEntries: number, ttlMs: number) {
+    this.maxEntries = maxEntries;
+    this.ttlMs = ttlMs;
+  }
+
+  get(key: string): T | undefined {
+    const entry = this.map.get(key);
+    if (!entry) return undefined;
+    if (Date.now() > entry.expiresAt) {
+      this.map.delete(key);
+      return undefined;
+    }
+    // Refresh recency (simple LRU behavior)
+    this.map.delete(key);
+    this.map.set(key, entry);
+    return entry.value;
+  }
+
+  set(key: string, value: T): void {
+    if (this.map.has(key)) this.map.delete(key);
+    if (this.map.size >= this.maxEntries) {
+      const oldestKey = this.map.keys().next().value;
+      if (oldestKey !== undefined) this.map.delete(oldestKey);
+    }
+    this.map.set(key, { value, expiresAt: Date.now() + this.ttlMs });
+  }
+}
+
+const resolveCache = new BoundedTtlCache<{ englishName: string; isChemical: boolean }>(
+  COMPOUND_CACHE_MAX_ENTRIES,
+  COMPOUND_CACHE_TTL_MS,
+);
+const summaryCache = new BoundedTtlCache<{
+  model: string;
+  fallbackUsed?: boolean;
+  summary: Record<string, unknown>;
+}>(COMPOUND_CACHE_MAX_ENTRIES, COMPOUND_CACHE_TTL_MS);
+
+const ENV_ALLOWED_ORIGINS = new Set(
+  (process.env.ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean),
+);
+
+function isAllowedOrigin(origin: string, req: Request): boolean {
+  if (ENV_ALLOWED_ORIGINS.has(origin)) return true;
+  let parsed: URL;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+  const hostname = parsed.hostname.toLowerCase();
+  // Same-origin match against Host / X-Forwarded-Host
+  const forwardedHost = String(req.headers['x-forwarded-host'] ?? '').split(',')[0].trim();
+  const requestHost = (forwardedHost || String(req.headers.host ?? '')).split(':')[0].toLowerCase();
+  if (requestHost && hostname === requestHost) return true;
+
+  // Local dev & Capacitor Android/iOS shells
+  if (parsed.protocol === 'capacitor:' && hostname === 'localhost') return true;
+  if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]') return true;
+
+  // Hosted preview & production domains
+  if (
+    hostname.endsWith('.run.app') ||
+    hostname.endsWith('.aistudio.google.com') ||
+    hostname.endsWith('.ai.studio')
+  ) {
+    return parsed.protocol === 'https:';
+  }
+  return false;
+}
+
+function createRateLimiter(options: { windowMs: number; max: number; label: string }) {
+  const buckets = new Map<string, number[]>();
+  const cleanupTimer = setInterval(() => {
+    const cutoff = Date.now() - options.windowMs;
+    for (const [ip, hits] of buckets.entries()) {
+      const fresh = hits.filter((t) => t > cutoff);
+      if (fresh.length === 0) buckets.delete(ip);
+      else buckets.set(ip, fresh);
+    }
+  }, 5 * 60 * 1000);
+  cleanupTimer.unref?.();
+
+  return (req: Request, res: Response, next: NextFunction) => {
+    const forwarded = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim();
+    const clientKey = forwarded || req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const cutoff = now - options.windowMs;
+    const prev = buckets.get(clientKey) ?? [];
+    const recent = prev.filter((t) => t > cutoff);
+    if (recent.length >= options.max) {
+      const retryAfterSec = Math.max(1, Math.ceil((recent[0] + options.windowMs - now) / 1000));
+      const lang: Language =
+        req.body && typeof req.body === 'object' && (req.body as Record<string, unknown>).lang === 'en'
+          ? 'en'
+          : 'vi';
+      res.setHeader('Retry-After', String(retryAfterSec));
+      res.status(429).json({
+        error:
+          lang === 'en'
+            ? `Too many requests to ${options.label}. Please wait ${retryAfterSec}s and try again.`
+            : `Bạn gửi yêu cầu quá nhanh tới ${options.label}. Vui lòng đợi ${retryAfterSec} giây rồi thử lại.`,
+      });
+      return;
+    }
+    recent.push(now);
+    buckets.set(clientKey, recent);
+    next();
+  };
+}
+
+const MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+};
 
 function extractJsonArray(rawText: string): unknown {
   const trimmed = rawText.trim();
@@ -242,15 +443,31 @@ function extractJsonArray(rawText: string): unknown {
 
 async function createApp() {
   const app = express();
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
 
-  app.use('/api', (req: Request, res: Response, next) => {
+  // Safe security headers (no X-Frame-Options so iframe preview works cleanly)
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
+
+  const apiLimiter = createRateLimiter({ windowMs: 60_000, max: 120, label: 'API' });
+  const aiLimiter = createRateLimiter({ windowMs: 60_000, max: 25, label: 'AI' });
+
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
     const origin = req.headers.origin;
     if (origin) {
-      res.setHeader('Access-Control-Allow-Origin', origin);
-      res.setHeader('Vary', 'Origin');
-    } else {
-      res.setHeader('Access-Control-Allow-Origin', '*');
+      if (isAllowedOrigin(origin, req)) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+      } else if (req.method === 'OPTIONS') {
+        res.status(403).end();
+        return;
+      }
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -259,13 +476,13 @@ async function createApp() {
       return;
     }
     next();
-  });
+  }, apiLimiter);
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true, service: 'chematlas-api' });
   });
 
-  app.post('/api/quiz/generate', async (req: Request, res: Response) => {
+  app.post('/api/quiz/generate', aiLimiter, async (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const lang: Language = body.lang === 'en' ? 'en' : 'vi';
     const isEn = lang === 'en';
@@ -313,10 +530,7 @@ async function createApp() {
           .slice(0, 15)
       : [];
 
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-    });
+    const ai = getAiClient(apiKey);
 
     const systemInstruction = isEn
       ? [
@@ -374,27 +588,102 @@ async function createApp() {
         : `Mã đa dạng hóa lượt tạo: ${Date.now()}-${Math.floor(Math.random() * 10000)} (hãy chọn tổ hợp nguyên tố, phản ứng và dạng câu mới mẻ).`,
     );
 
-    const thinkingLevel =
+    const thinkingLevel: SupportedThinkingLevel =
       difficulty === 'expert' || difficulty === 'hard' ? 'high' : 'medium';
 
     try {
-      const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
-        system_instruction: systemInstruction,
-        input: promptParts.join('\n'),
-        store: false,
-        generation_config: {
-          thinking_level: thinkingLevel,
-        },
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: isEn ? QUESTION_SCHEMA_EN : QUESTION_SCHEMA_VI,
+      const { value: cleaned, model: usedModel, fallbackUsed } = await runWithModelFallback({
+        models: AI_MODELS,
+        tracker: aiCooldownTracker,
+        desiredThinking: thinkingLevel,
+        primaryTimeoutMs: 18_000,
+        fallbackTimeoutMs: 18_000,
+        onFailover: (info) => logAiFailover('/api/quiz/generate', info),
+        execute: async ({ model, thinkingLevel: modelThinking, timeoutMs }) => {
+          const interaction = await withTimeout(
+            ai.interactions.create({
+              model,
+              system_instruction: systemInstruction,
+              input: promptParts.join('\n'),
+              store: false,
+              ...(modelThinking ? { generation_config: { thinking_level: modelThinking } } : {}),
+              response_format: {
+                type: 'text',
+                mime_type: 'application/json',
+                schema: isEn ? QUESTION_SCHEMA_EN : QUESTION_SCHEMA_VI,
+              },
+            }),
+            timeoutMs,
+          );
+
+          const rawText = interaction.output_text ?? '';
+          if (!rawText.trim()) {
+            throw new Error('EMPTY_AI_RESPONSE');
+          }
+
+          const parsed = extractJsonArray(rawText);
+          if (!Array.isArray(parsed) || parsed.length === 0) {
+            throw new Error('INVALID_AI_FORMAT');
+          }
+
+          const validQuestions = (parsed as GeneratedQuestionRaw[])
+            .map((item, idx) => {
+              const prompt = sanitizeString(item.prompt, 520);
+              const explanation = sanitizeString(item.explanation, 640);
+              const options = Array.isArray(item.options)
+                ? item.options.map((o) => sanitizeString(o, 220)).filter(Boolean)
+                : [];
+              const uniqueOpts = new Set(options);
+              const correctIndex = Number(item.correctIndex);
+
+              if (
+                !prompt ||
+                !explanation ||
+                options.length !== 4 ||
+                uniqueOpts.size !== 4 ||
+                !Number.isInteger(correctIndex) ||
+                correctIndex < 0 ||
+                correctIndex > 3
+              ) {
+                return null;
+              }
+
+              const zRaw = Number(item.elementZ);
+              const elementZ =
+                Number.isInteger(zRaw) && zRaw >= 1 && zRaw <= 118 ? zRaw : undefined;
+
+              return {
+                id: `ai-${Date.now()}-${idx}`,
+                topic: 'ai' as const,
+                topicLabel: sanitizeString(item.topic, 40) || (isEn ? 'AI Mixed' : 'Tổng hợp AI'),
+                difficulty,
+                prompt,
+                highlight: sanitizeString(item.highlight, 80) || undefined,
+                sublabel: sanitizeString(item.sublabel, 120) || undefined,
+                options,
+                correctIndex,
+                explanation,
+                elementZ,
+                source: 'ai' as const,
+              };
+            })
+            .filter((q): q is NonNullable<typeof q> => q !== null);
+
+          if (validQuestions.length === 0) {
+            throw new Error('NO_VALID_QUESTIONS');
+          }
+          return validQuestions;
         },
       });
 
-      const rawText = interaction.output_text ?? '';
-      if (!rawText.trim()) {
+      res.json({
+        model: usedModel,
+        fallbackUsed,
+        difficulty,
+        questions: cleaned,
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'EMPTY_AI_RESPONSE') {
         res.status(502).json({
           error: isEn
             ? 'AI returned an empty response. Please try again.'
@@ -402,9 +691,7 @@ async function createApp() {
         });
         return;
       }
-
-      const parsed = extractJsonArray(rawText);
-      if (!Array.isArray(parsed) || parsed.length === 0) {
+      if (err instanceof Error && err.message === 'INVALID_AI_FORMAT') {
         res.status(502).json({
           error: isEn
             ? 'AI returned an unexpected format. Please try generating again.'
@@ -412,51 +699,7 @@ async function createApp() {
         });
         return;
       }
-
-      const cleaned = (parsed as GeneratedQuestionRaw[])
-        .map((item, idx) => {
-          const prompt = sanitizeString(item.prompt, 520);
-          const explanation = sanitizeString(item.explanation, 640);
-          const options = Array.isArray(item.options)
-            ? item.options.map((o) => sanitizeString(o, 220)).filter(Boolean)
-            : [];
-          const uniqueOpts = new Set(options);
-          const correctIndex = Number(item.correctIndex);
-
-          if (
-            !prompt ||
-            !explanation ||
-            options.length !== 4 ||
-            uniqueOpts.size !== 4 ||
-            !Number.isInteger(correctIndex) ||
-            correctIndex < 0 ||
-            correctIndex > 3
-          ) {
-            return null;
-          }
-
-          const zRaw = Number(item.elementZ);
-          const elementZ =
-            Number.isInteger(zRaw) && zRaw >= 1 && zRaw <= 118 ? zRaw : undefined;
-
-          return {
-            id: `ai-${Date.now()}-${idx}`,
-            topic: 'ai' as const,
-            topicLabel: sanitizeString(item.topic, 40) || (isEn ? 'AI Mixed' : 'Tổng hợp AI'),
-            difficulty,
-            prompt,
-            highlight: sanitizeString(item.highlight, 80) || undefined,
-            sublabel: sanitizeString(item.sublabel, 120) || undefined,
-            options,
-            correctIndex,
-            explanation,
-            elementZ,
-            source: 'ai' as const,
-          };
-        })
-        .filter((q): q is NonNullable<typeof q> => q !== null);
-
-      if (cleaned.length === 0) {
+      if (err instanceof Error && err.message === 'NO_VALID_QUESTIONS') {
         res.status(502).json({
           error: isEn
             ? 'Generated questions did not pass validation (4 unique choices). Please try again.'
@@ -464,13 +707,6 @@ async function createApp() {
         });
         return;
       }
-
-      res.json({
-        model: 'gemini-helium',
-        difficulty,
-        questions: cleaned,
-      });
-    } catch (err) {
       const { status, message } = getApiErrorInfo(err, lang);
       console.error('[api/quiz/generate]', status, err instanceof Error ? err.message : err);
       res.status(status).json({ error: message });
@@ -492,74 +728,20 @@ async function createApp() {
     required: ['englishName', 'isChemical'],
   };
 
-  function buildCompoundSummarySchema(isEn: boolean) {
+  function buildCompoundSummarySchema() {
     return {
       type: 'object',
       properties: {
-        displayName: {
-          type: 'string',
-          description: isEn
-            ? 'Clear English common name of the compound.'
-            : 'Tên thường gọi rõ ràng bằng tiếng Việt hoặc IUPAC chuẩn GDPT 2018 (có thể kèm tên Việt quen thuộc trong ngoặc).',
-        },
-        overview: {
-          type: 'string',
-          description: isEn
-            ? 'Concise 2-3 sentence scientific overview in English: what it is, chemical class, and why it matters. Grounded in supplied facts.'
-            : 'Tóm tắt khoa học ngắn gọn 2-3 câu bằng tiếng Việt: chất này là gì, thuộc loại hợp chất nào và vai trò chính. Bám sát dữ liệu gốc.',
-        },
-        appearance: {
-          type: 'string',
-          description: isEn
-            ? 'Physical state, color, and odor at room temperature in English (1 short sentence).'
-            : 'Trạng thái, màu sắc và mùi ở điều kiện thường bằng tiếng Việt (1 câu ngắn).',
-        },
-        solubility: {
-          type: 'string',
-          description: isEn
-            ? 'Concise 1-phrase solubility summary in English grounded in PubChem data (empty string if unknown).'
-            : 'Mô tả ngắn gọn 1 cụm/câu về độ tan bằng tiếng Việt bám sát dữ liệu PubChem (để trống nếu chưa có dữ liệu), dùng dấu phẩy thập phân tự nhiên (ví dụ: Trong nước, 2,0 × 10⁴ mg/L ở 25 °C).',
-        },
-        functionalGroups: {
-          type: 'array',
-          items: { type: 'string' },
-          description: isEn
-            ? '1 to 4 key functional groups or chemical classes in English (e.g. Ester, Nitrile, Carboxylic acid).'
-            : 'Từ 1 đến 4 nhóm chức hoặc phân loại hóa học ngắn gọn bằng tiếng Việt (ví dụ: Este, Nitrile, Axit cacboxylic).',
-        },
-        characteristics: {
-          type: 'array',
-          items: { type: 'string' },
-          description: isEn
-            ? '3 to 4 crisp bullet points on notable physical/chemical properties in English.'
-            : 'Từ 3 đến 4 ý ngắn gọn về tính chất vật lí / hóa học nổi bật bằng tiếng Việt.',
-        },
-        applications: {
-          type: 'array',
-          items: { type: 'string' },
-          description: isEn
-            ? '3 to 5 crisp bullet points on real-world, industrial, medical, or synthesis uses in English.'
-            : 'Từ 3 đến 5 ý ngắn gọn về ứng dụng thực tế, công nghiệp, dược phẩm hoặc tổng hợp hữu cơ bằng tiếng Việt.',
-        },
-        safetySummary: {
-          type: 'string',
-          description: isEn
-            ? 'Concise 1-2 sentence safety & handling note in English matching GHS statements.'
-            : 'Lưu ý an toàn và xử lí ngắn gọn 1-2 câu bằng tiếng Việt bám sát cảnh báo GHS.',
-        },
-        ghsTags: {
-          type: 'array',
-          items: { type: 'string' },
-          description: isEn
-            ? 'Up to 4 short GHS hazard labels in English (e.g. Eye irritant, Flammable, Corrosive, or Low hazard).'
-            : 'Tối đa 4 nhãn cảnh báo nguy hại ngắn gọn bằng tiếng Việt (ví dụ: Kích ứng mắt, Dễ cháy, Ăn mòn, hoặc Nguy hại thấp).',
-        },
-        storageNote: {
-          type: 'string',
-          description: isEn
-            ? '1 short sentence on proper storage conditions in English.'
-            : '1 câu ngắn về điều kiện bảo quản an toàn bằng tiếng Việt.',
-        },
+        displayName: { type: 'string' },
+        overview: { type: 'string' },
+        appearance: { type: 'string' },
+        solubility: { type: 'string' },
+        functionalGroups: { type: 'array', items: { type: 'string' } },
+        characteristics: { type: 'array', items: { type: 'string' } },
+        applications: { type: 'array', items: { type: 'string' } },
+        safetySummary: { type: 'string' },
+        ghsTags: { type: 'array', items: { type: 'string' } },
+        storageNote: { type: 'string' },
       },
       required: [
         'displayName',
@@ -601,7 +783,7 @@ async function createApp() {
       .slice(0, maxItems);
   }
 
-  app.post('/api/compound/resolve', async (req: Request, res: Response) => {
+  app.post('/api/compound/resolve', aiLimiter, async (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const lang: Language = body.lang === 'en' ? 'en' : 'vi';
     const isEn = lang === 'en';
@@ -609,6 +791,13 @@ async function createApp() {
 
     if (!query) {
       res.status(400).json({ error: isEn ? 'Missing compound query.' : 'Thiếu tên chất cần tra cứu.' });
+      return;
+    }
+
+    const cacheKey = query.toLowerCase();
+    const cached = resolveCache.get(cacheKey);
+    if (cached) {
+      res.json(cached);
       return;
     }
 
@@ -622,34 +811,46 @@ async function createApp() {
       return;
     }
 
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-    });
+    const ai = getAiClient(apiKey);
 
     try {
-      const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
-        system_instruction:
-          'You convert chemical compound names from any language (especially Vietnamese, common names, or formulas) into the single best canonical English name recognized by PubChem. Return strictly JSON matching the schema.',
-        input: `Compound query: ${query}`,
-        store: false,
-        generation_config: { thinking_level: 'minimal' },
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: RESOLVE_COMPOUND_SCHEMA,
+      const { value: payload } = await runWithModelFallback({
+        models: FAST_AI_MODELS,
+        tracker: aiCooldownTracker,
+        desiredThinking: 'minimal',
+        primaryTimeoutMs: 6_000,
+        fallbackTimeoutMs: 6_000,
+        onFailover: (info) => logAiFailover('/api/compound/resolve', info),
+        execute: async ({ model, thinkingLevel, timeoutMs }) => {
+          const interaction = await withTimeout(
+            ai.interactions.create({
+              model,
+              system_instruction:
+                'You convert chemical compound names from any language (especially Vietnamese, common names, or formulas) into the single best canonical English name recognized by PubChem. Return strictly JSON matching the schema.',
+              input: `Compound query: ${query}`,
+              store: false,
+              ...(thinkingLevel ? { generation_config: { thinking_level: thinkingLevel } } : {}),
+              response_format: {
+                type: 'text',
+                mime_type: 'application/json',
+                schema: RESOLVE_COMPOUND_SCHEMA,
+              },
+            }),
+            timeoutMs,
+          );
+
+          const parsed = extractJsonObject(interaction.output_text ?? '') as {
+            englishName?: unknown;
+            isChemical?: unknown;
+          };
+          const englishName = sanitizeString(parsed.englishName, 120);
+          const isChemical = Boolean(parsed.isChemical && englishName);
+          return { englishName, isChemical };
         },
       });
 
-      const parsed = extractJsonObject(interaction.output_text ?? '') as {
-        englishName?: unknown;
-        isChemical?: unknown;
-      };
-      const englishName = sanitizeString(parsed.englishName, 120);
-      const isChemical = Boolean(parsed.isChemical && englishName);
-
-      res.json({ englishName, isChemical });
+      resolveCache.set(cacheKey, payload);
+      res.json(payload);
     } catch (err) {
       const { status, message } = getApiErrorInfo(err, lang);
       console.error('[api/compound/resolve]', status, err instanceof Error ? err.message : err);
@@ -657,7 +858,7 @@ async function createApp() {
     }
   });
 
-  app.post('/api/compound/summarize', async (req: Request, res: Response) => {
+  app.post('/api/compound/summarize', aiLimiter, async (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const lang: Language = body.lang === 'en' ? 'en' : 'vi';
     const isEn = lang === 'en';
@@ -669,6 +870,13 @@ async function createApp() {
       res.status(400).json({
         error: isEn ? 'Missing compound metadata.' : 'Thiếu thông tin hợp chất để tóm tắt.',
       });
+      return;
+    }
+
+    const summaryCacheKey = `${lang}::${title.toLowerCase()}::${molecularFormula.toLowerCase()}::${sanitizeString(rawComp.cas, 40)}`;
+    const cachedSummary = summaryCache.get(summaryCacheKey);
+    if (cachedSummary) {
+      res.json(cachedSummary);
       return;
     }
 
@@ -695,64 +903,79 @@ async function createApp() {
       rawComp.appearance ? `Appearance (PubChem): ${sanitizeString(rawComp.appearance, 140)}` : '',
       rawComp.ghsSignalWord ? `GHS Signal Word: ${sanitizeString(rawComp.ghsSignalWord, 40)}` : '',
       Array.isArray(rawComp.ghsHazards) && rawComp.ghsHazards.length > 0
-        ? `GHS Statements: ${sanitizeStringList(rawComp.ghsHazards, 6, 160).join(' | ')}`
+        ? `GHS Statements: ${sanitizeStringList(rawComp.ghsHazards, 4, 100).join(' | ')}`
         : '',
-      rawComp.wikiExtract ? `Reference Extract: ${sanitizeString(rawComp.wikiExtract, 1200)}` : '',
+      rawComp.wikiExtract ? `Reference Extract: ${sanitizeString(rawComp.wikiExtract, 550)}` : '',
     ]
       .filter(Boolean)
       .join('\n');
 
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-    });
+    const ai = getAiClient(apiKey);
 
     const systemInstruction = isEn
       ? [
-          'You are an accurate chemistry reference editor.',
-          'Write EVERYTHING strictly in natural, concise scientific English.',
-          'Ground every numeric property (formula, molar mass, boiling/melting point, density, CAS, GHS) in the supplied PubChem/Wikipedia facts. Do not invent numbers.',
-          'Use Unicode subscripts for chemical formulas (e.g., C₅H₇NO₂, H₂SO₄). Keep bullet points crisp and scannable.',
-          'Return strictly JSON matching the requested schema.',
+          'You are a concise chemistry reference editor. Output strictly JSON matching the schema in natural scientific English.',
+          'Ground all numeric properties (formula, molar mass, boiling/melting point, density, solubility, CAS, GHS) in the supplied facts. Do not invent numbers. Use Unicode subscripts (C₅H₇NO₂, H₂SO₄).',
+          'Field limits: overview (2 short sentences), appearance (1 short phrase), solubility (1 short phrase or empty string if unknown), functionalGroups (1-4 short labels), characteristics (2-4 crisp bullets), applications (3-4 crisp bullets), safetySummary (1-2 short sentences), ghsTags (up to 4 short tags), storageNote (1 short sentence).',
         ].join('\n')
       : [
-          'Bạn là biên tập viên sổ tay Hóa học chính xác và dễ hiểu.',
-          'Viết TOÀN BỘ nội dung strictly bằng tiếng Việt tự nhiên, khoa học, chuẩn GDPT 2018 (tên nguyên tố/chất chuẩn IUPAC kèm tên Việt quen thuộc nếu phổ biến).',
-          'Bám sát tuyệt đối các số liệu thực nghiệm từ PubChem/Wikipedia được cung cấp; tuyệt đối không tự bịa số điểm sôi, nóng chảy hay CAS.',
-          'Dùng chỉ số dưới Unicode cho công thức hóa học (ví dụ: C₅H₇NO₂, H₂SO₄). Các gạch đầu dòng phải súc tích, dễ đọc lướt.',
-          'Trả về đúng đối tượng JSON theo schema yêu cầu.',
+          'Bạn là biên tập viên sổ tay Hóa học súc tích. Trả về đúng JSON theo schema bằng tiếng Việt tự nhiên, chuẩn GDPT 2018 (tên IUPAC kèm tên Việt quen thuộc nếu phổ biến).',
+          'Bám sát tuyệt đối số liệu PubChem/Wikipedia được cung cấp; không bịa số điểm sôi, nóng chảy hay CAS. Dùng chỉ số dưới Unicode (C₅H₇NO₂, H₂SO₄) và dấu phẩy thập phân tự nhiên (ví dụ: 2,0 × 10⁴ mg/L ở 25 °C).',
+          'Giới hạn ngắn gọn: overview (2 câu ngắn), appearance (1 cụm ngắn), solubility (1 cụm ngắn hoặc chuỗi rỗng nếu chưa có dữ liệu), functionalGroups (1-4 nhãn ngắn), characteristics (2-4 ý ngắn), applications (3-4 ý ngắn), safetySummary (1-2 câu ngắn), ghsTags (tối đa 4 nhãn ngắn), storageNote (1 câu ngắn).',
         ].join('\n');
 
     try {
-      const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
-        system_instruction: systemInstruction,
-        input: `Summarize the following chemical compound strictly in ${isEn ? 'English' : 'Vietnamese'}:\n\n${facts}`,
-        store: false,
-        generation_config: { thinking_level: 'minimal' },
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: buildCompoundSummarySchema(isEn),
+      const { value: summary, model: usedModel, fallbackUsed } = await runWithModelFallback({
+        models: FAST_AI_MODELS,
+        tracker: aiCooldownTracker,
+        desiredThinking: 'minimal',
+        primaryTimeoutMs: 18_000,
+        fallbackTimeoutMs: 18_000,
+        onFailover: (info) => logAiFailover('/api/compound/summarize', info),
+        execute: async ({ model, thinkingLevel, timeoutMs }) => {
+          const interaction = await withTimeout(
+            ai.interactions.create({
+              model,
+              system_instruction: systemInstruction,
+              input: `Summarize the following chemical compound strictly in ${isEn ? 'English' : 'Vietnamese'}:\n\n${facts}`,
+              store: false,
+              ...(thinkingLevel ? { generation_config: { thinking_level: thinkingLevel } } : {}),
+              response_format: {
+                type: 'text',
+                mime_type: 'application/json',
+                schema: buildCompoundSummarySchema(),
+              },
+            }),
+            timeoutMs,
+          );
+
+          const parsed = extractJsonObject(interaction.output_text ?? '') as Record<string, unknown>;
+          const builtSummary = {
+            lang,
+            displayName: sanitizeString(parsed.displayName, 140) || title,
+            overview: sanitizeString(parsed.overview, 640),
+            appearance: sanitizeString(parsed.appearance, 220),
+            solubility: sanitizeString(parsed.solubility, 180) || undefined,
+            functionalGroups: sanitizeStringList(parsed.functionalGroups, 4, 48),
+            characteristics: sanitizeStringList(parsed.characteristics, 5, 220),
+            applications: sanitizeStringList(parsed.applications, 6, 220),
+            safetySummary: sanitizeString(parsed.safetySummary, 420),
+            ghsTags: sanitizeStringList(parsed.ghsTags, 5, 48),
+            storageNote: sanitizeString(parsed.storageNote, 220),
+          };
+
+          if (!builtSummary.overview) {
+            throw new Error('EMPTY_AI_SUMMARY');
+          }
+          return builtSummary;
         },
       });
 
-      const parsed = extractJsonObject(interaction.output_text ?? '') as Record<string, unknown>;
-      const summary = {
-        lang,
-        displayName: sanitizeString(parsed.displayName, 140) || title,
-        overview: sanitizeString(parsed.overview, 640),
-        appearance: sanitizeString(parsed.appearance, 220),
-        solubility: sanitizeString(parsed.solubility, 180) || undefined,
-        functionalGroups: sanitizeStringList(parsed.functionalGroups, 4, 48),
-        characteristics: sanitizeStringList(parsed.characteristics, 5, 220),
-        applications: sanitizeStringList(parsed.applications, 6, 220),
-        safetySummary: sanitizeString(parsed.safetySummary, 420),
-        ghsTags: sanitizeStringList(parsed.ghsTags, 5, 48),
-        storageNote: sanitizeString(parsed.storageNote, 220),
-      };
-
-      if (!summary.overview) {
+      const payload = { model: usedModel, fallbackUsed, summary };
+      summaryCache.set(summaryCacheKey, payload);
+      res.json(payload);
+    } catch (err) {
+      if (err instanceof Error && err.message === 'EMPTY_AI_SUMMARY') {
         res.status(502).json({
           error: isEn
             ? 'AI returned an empty compound summary. Please try again.'
@@ -760,9 +983,6 @@ async function createApp() {
         });
         return;
       }
-
-      res.json({ model: 'gemini-helium', summary });
-    } catch (err) {
       const { status, message } = getApiErrorInfo(err, lang);
       console.error('[api/compound/summarize]', status, err instanceof Error ? err.message : err);
       res.status(status).json({ error: message });
@@ -802,9 +1022,90 @@ async function createApp() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    const gzipCache = new Map<string, Buffer>();
+
+    const setStaticCacheHeader = (res: Response, filePath: string) => {
+      const rel = path.relative(distDir, filePath).replace(/\\/g, '/');
+      if (rel === 'index.html' || rel === 'sw.js' || rel === 'manifest.webmanifest') {
+        res.setHeader('Cache-Control', 'no-cache');
+      } else if (rel.startsWith('assets/') && /-[a-zA-Z0-9_-]{6,}\./.test(path.basename(rel))) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      } else {
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+      }
+    };
+
+    // Lightweight built-in gzip compression for compressible static assets
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      if (req.method !== 'GET' || req.path.startsWith('/api/')) {
+        next();
+        return;
+      }
+      const acceptEncoding = String(req.headers['accept-encoding'] ?? '');
+      if (!acceptEncoding.includes('gzip')) {
+        next();
+        return;
+      }
+      const reqPath = req.path === '/' ? '/index.html' : req.path;
+      const ext = path.extname(reqPath).toLowerCase();
+      const mime = MIME_TYPES[ext];
+      if (!mime) {
+        next();
+        return;
+      }
+      const safePath = path.resolve(distDir, `.${reqPath}`);
+      if (!safePath.startsWith(distDir + path.sep) || !fs.existsSync(safePath)) {
+        next();
+        return;
+      }
+      const stat = fs.statSync(safePath);
+      if (!stat.isFile() || stat.size < 1024 || stat.size > 1_500_000) {
+        next();
+        return;
+      }
+      const cacheKey = `${safePath}:${stat.mtimeMs}`;
+      const cachedGz = gzipCache.get(cacheKey);
+      if (cachedGz) {
+        setStaticCacheHeader(res, safePath);
+        res.setHeader('Content-Type', mime);
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.end(cachedGz);
+        return;
+      }
+      fs.readFile(safePath, (readErr, buf) => {
+        if (readErr) {
+          next();
+          return;
+        }
+        zlib.gzip(buf, (gzErr, gzBuf) => {
+          if (gzErr) {
+            next();
+            return;
+          }
+          if (gzipCache.size > 80) {
+            const firstKey = gzipCache.keys().next().value;
+            if (firstKey !== undefined) gzipCache.delete(firstKey);
+          }
+          gzipCache.set(cacheKey, gzBuf);
+          setStaticCacheHeader(res, safePath);
+          res.setHeader('Content-Type', mime);
+          res.setHeader('Content-Encoding', 'gzip');
+          res.setHeader('Vary', 'Accept-Encoding');
+          res.end(gzBuf);
+        });
+      });
+    });
+
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => setStaticCacheHeader(res, filePath),
+      }),
+    );
     app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+      const indexFile = path.join(distDir, 'index.html');
+      setStaticCacheHeader(res, indexFile);
+      res.sendFile(indexFile);
     });
   }
 

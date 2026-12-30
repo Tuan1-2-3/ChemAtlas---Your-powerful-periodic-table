@@ -48,12 +48,44 @@ export function Molecule3DCanvas({ data, compoundTitle }: Molecule3DCanvasProps)
 
     let rafId = 0;
     let lastTs = performance.now();
+    let isVisible = !document.hidden;
+    let isInViewport = true;
+    let destroyed = false;
+
+    const readThemeColors = () => {
+      const rootStyles = getComputedStyle(document.documentElement);
+      const isDark = document.documentElement.classList.contains('dark');
+      return {
+        isDark,
+        innerColor:
+          rootStyles.getPropertyValue('--stage-3d-inner').trim() ||
+          (isDark ? '#172642' : '#ffffff'),
+        outerColor:
+          rootStyles.getPropertyValue('--stage-3d-outer').trim() ||
+          (isDark ? '#0a1222' : '#e9f0f9'),
+        bondColor:
+          rootStyles.getPropertyValue('--stage-3d-bond').trim() ||
+          (isDark ? '#94a3b8' : '#64748b'),
+      };
+    };
+
+    let cachedThemeColors = readThemeColors();
+
+    const isThemeSwitching = () =>
+      document.documentElement.getAttribute('data-theme-switching') === '1';
+
+    const shouldLoop = () =>
+      (autoRotate || dragRef.current.active) &&
+      isVisible &&
+      isInViewport &&
+      !isThemeSwitching();
 
     const draw = (ts: number) => {
+      if (destroyed) return;
       const dt = Math.min((ts - lastTs) / 1000, 0.05);
       lastTs = ts;
 
-      if (autoRotate && !dragRef.current.active) {
+      if (autoRotate && !dragRef.current.active && !isThemeSwitching()) {
         rotRef.current.y += dt * 0.45;
       }
 
@@ -70,7 +102,8 @@ export function Molecule3DCanvas({ data, compoundTitle }: Molecule3DCanvasProps)
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
 
-      // Subtle light studio radial backdrop for clear CPK contrast
+      const { isDark, innerColor, outerColor, bondColor } = cachedThemeColors;
+
       const bg = ctx.createRadialGradient(
         width * 0.5,
         height * 0.42,
@@ -79,8 +112,8 @@ export function Molecule3DCanvas({ data, compoundTitle }: Molecule3DCanvasProps)
         height * 0.5,
         Math.max(width, height) * 0.65,
       );
-      bg.addColorStop(0, '#ffffff');
-      bg.addColorStop(1, '#eef2f6');
+      bg.addColorStop(0, innerColor);
+      bg.addColorStop(1, outerColor);
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, width, height);
 
@@ -125,7 +158,7 @@ export function Molecule3DCanvas({ data, compoundTitle }: Molecule3DCanvasProps)
           const order = Math.min(3, Math.max(1, item.order));
 
           ctx.lineCap = 'round';
-          ctx.strokeStyle = '#64748b';
+          ctx.strokeStyle = bondColor;
           ctx.lineWidth = order > 1 ? Math.max(1.5, lineW * 0.62) : lineW;
 
           const offsets =
@@ -161,7 +194,7 @@ export function Molecule3DCanvas({ data, compoundTitle }: Molecule3DCanvasProps)
           ctx.fillStyle = grad;
           ctx.fill();
           ctx.lineWidth = 0.75;
-          ctx.strokeStyle = 'rgba(15, 23, 42, 0.25)';
+          ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(15, 23, 42, 0.25)';
           ctx.stroke();
 
           // Tiny subtle depth cue on heteroatoms when sufficiently large
@@ -178,18 +211,50 @@ export function Molecule3DCanvas({ data, compoundTitle }: Molecule3DCanvasProps)
         }
       }
 
-      if (autoRotate || dragRef.current.active) {
+      if (shouldLoop()) {
         rafId = requestAnimationFrame(draw);
+      } else {
+        rafId = 0;
       }
     };
 
-    rafId = requestAnimationFrame(draw);
-
     const redrawOnce = () => {
-      cancelAnimationFrame(rafId);
+      if (destroyed) return;
+      if (rafId) cancelAnimationFrame(rafId);
+      lastTs = performance.now();
       rafId = requestAnimationFrame(draw);
     };
     redrawRef.current = redrawOnce;
+    redrawOnce();
+
+    const onVisibilityChange = () => {
+      isVisible = !document.hidden;
+      if (shouldLoop()) {
+        redrawOnce();
+      } else if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    let io: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      io = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          isInViewport = entry ? entry.isIntersecting : true;
+          if (shouldLoop()) {
+            redrawOnce();
+          } else if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        },
+        { threshold: 0.01 },
+      );
+      io.observe(container);
+    }
 
     const onPointerDown = (e: PointerEvent) => {
       dragRef.current = { active: true, lastX: e.clientX, lastY: e.clientY };
@@ -223,10 +288,37 @@ export function Molecule3DCanvas({ data, compoundTitle }: Molecule3DCanvasProps)
     const ro = new ResizeObserver(() => redrawOnce());
     ro.observe(container);
 
+    const syncDrawNow = () => {
+      if (destroyed) return;
+      cachedThemeColors = readThemeColors();
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      lastTs = performance.now();
+      draw(lastTs);
+    };
+    window.addEventListener('chematlas:theme-sync', syncDrawNow);
+
+    const themeObserver = new MutationObserver(() => {
+      if (destroyed || isThemeSwitching()) return;
+      cachedThemeColors = readThemeColors();
+      redrawOnce();
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class', 'data-palette'],
+    });
+
     return () => {
+      destroyed = true;
       redrawRef.current = null;
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
+      themeObserver.disconnect();
+      window.removeEventListener('chematlas:theme-sync', syncDrawNow);
+      io?.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
@@ -261,7 +353,7 @@ export function Molecule3DCanvas({ data, compoundTitle }: Molecule3DCanvasProps)
             onClick={() => setAutoRotate((v) => !v)}
             aria-label={autoRotate ? t('Tạm dừng xoay', 'Pause rotation') : t('Tự xoay 3D', 'Auto-rotate 3D')}
             title={autoRotate ? t('Tạm dừng xoay', 'Pause rotation') : t('Tự xoay 3D', 'Auto-rotate 3D')}
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-900/12 bg-white/88 text-slate-700 shadow-xs backdrop-blur-sm transition-colors hover:bg-white hover:text-slate-950"
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-glass-strong)] text-slate-700 shadow-xs backdrop-blur-sm transition-colors hover:brightness-95 hover:text-slate-950 sm:h-8 sm:w-8 dark:text-slate-200 dark:hover:brightness-110 dark:hover:text-white"
           >
             {autoRotate ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
           </button>
@@ -270,25 +362,25 @@ export function Molecule3DCanvas({ data, compoundTitle }: Molecule3DCanvasProps)
             onClick={handleReset}
             aria-label={t('Đặt lại góc nhìn', 'Reset view')}
             title={t('Đặt lại góc nhìn', 'Reset view')}
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-900/12 bg-white/88 text-slate-700 shadow-xs backdrop-blur-sm transition-colors hover:bg-white hover:text-slate-950"
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-glass-strong)] text-slate-700 shadow-xs backdrop-blur-sm transition-colors hover:brightness-95 hover:text-slate-950 sm:h-8 sm:w-8 dark:text-slate-200 dark:hover:brightness-110 dark:hover:text-white"
           >
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        <span className="pointer-events-none absolute top-2.5 left-3 text-[11px] font-medium text-slate-500">
+        <span className="pointer-events-none absolute top-2.5 left-3 text-[11px] font-medium text-slate-500 dark:text-slate-400">
           {t('Kéo để xoay 3D', 'Drag to rotate 3D')}
         </span>
       </div>
 
       {/* Unboxed CPK atom composition legend */}
       {data.elementCounts.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11.5px] font-medium text-slate-600 dark:text-slate-300">
+        <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11.5px] font-semibold text-slate-700 dark:text-slate-200">
           {data.elementCounts.slice(0, 6).map((el) => (
             <span key={el.z} className="inline-flex items-center gap-1.5 font-mono tabular-nums">
               <span
                 aria-hidden="true"
-                className="inline-block h-2.5 w-2.5 rounded-full border border-slate-900/20"
+                className="inline-block h-2.5 w-2.5 rounded-full border border-slate-900/20 dark:border-white/30"
                 style={{ backgroundColor: el.color }}
               />
               <span>

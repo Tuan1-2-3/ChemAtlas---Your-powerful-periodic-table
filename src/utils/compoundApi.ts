@@ -178,7 +178,7 @@ async function resolveNameViaServer(
       body: JSON.stringify({ query: rawQuery, lang }),
       signal,
     },
-    10000,
+    19000,
   );
   if (!res.ok || !res.data?.isChemical || !res.data.englishName?.trim()) return null;
   return res.data.englishName.trim();
@@ -362,7 +362,7 @@ export async function fetchCompoundAiSummary(
       if (signal.aborted) controller.abort();
       else signal.addEventListener('abort', onExternalAbort, { once: true });
     }
-    const timer = setTimeout(() => controller.abort(), 40000);
+    const timer = setTimeout(() => controller.abort(), 55000);
     try {
       const res = await fetch(buildApiUrl('/api/compound/summarize', API_BASE_URL), {
         method: 'POST',

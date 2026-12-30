@@ -1,3 +1,14 @@
+import { DEFAULT_PALETTE_ID } from '../data/palettes';
+import type { PaletteId } from '../types/chemistry';
+import {
+  deriveDynamicThemeBundle,
+  parseNativeMaterialYouPayload,
+  type DynamicThemeBundle,
+} from './dynamicTheme';
+
+export const DYNAMIC_PALETTE_CACHE_KEY = 'pt-dynamic-palette-cache';
+export const NATIVE_PALETTE_CHANGE_EVENT = 'chematlas:native-palette-change';
+
 export interface MediaQueryListLike {
   matches: boolean;
   addEventListener?: (type: 'change', listener: (ev: MediaQueryListEvent) => void) => void;
@@ -13,6 +24,11 @@ export interface PlatformWindowLike {
     protocol?: string;
     hostname?: string;
   };
+  localStorage?: {
+    getItem?: (key: string) => string | null;
+    setItem?: (key: string, value: string) => void;
+    removeItem?: (key: string) => void;
+  };
   matchMedia?: (query: string) => MediaQueryListLike;
   navigator?: {
     maxTouchPoints?: number;
@@ -24,6 +40,8 @@ export interface PlatformWindowLike {
     setStatusBarStyle?: (isDark: boolean) => void;
     getSafeAreaTopDp?: () => number;
     getSafeAreaBottomDp?: () => number;
+    isMaterialYouSupported?: () => boolean;
+    getMaterialYouColorsJson?: () => string;
   };
   print?: () => void;
 }
@@ -139,3 +157,50 @@ export function getNativeSafeAreaInsets(
   return { topDp, bottomDp };
 }
 
+export function getNativeDynamicThemeBundle(
+  win: PlatformWindowLike | null | undefined = getDefaultWindow(),
+): DynamicThemeBundle | null {
+  if (!win?.AndroidSystemUI) return null;
+  try {
+    if (typeof win.AndroidSystemUI.isMaterialYouSupported !== 'function') {
+      return null;
+    }
+    if (!win.AndroidSystemUI.isMaterialYouSupported()) {
+      return null;
+    }
+    if (typeof win.AndroidSystemUI.getMaterialYouColorsJson !== 'function') {
+      return null;
+    }
+    const rawJson = win.AndroidSystemUI.getMaterialYouColorsJson();
+    const payload = parseNativeMaterialYouPayload(rawJson);
+    if (!payload) return null;
+
+    if (typeof rawJson === 'string' && rawJson.trim()) {
+      try {
+        win.localStorage?.setItem?.(DYNAMIC_PALETTE_CACHE_KEY, rawJson);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    return deriveDynamicThemeBundle(payload);
+  } catch {
+    return null;
+  }
+}
+
+export function isMaterialYouSupported(
+  win: PlatformWindowLike | null | undefined = getDefaultWindow(),
+): boolean {
+  return getNativeDynamicThemeBundle(win) !== null;
+}
+
+export function resolveEffectivePalette(
+  palette: PaletteId,
+  win: PlatformWindowLike | null | undefined = getDefaultWindow(),
+): PaletteId {
+  if (palette === 'dynamic' && !isMaterialYouSupported(win)) {
+    return DEFAULT_PALETTE_ID;
+  }
+  return palette;
+}

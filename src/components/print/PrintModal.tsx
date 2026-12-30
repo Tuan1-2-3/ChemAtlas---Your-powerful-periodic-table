@@ -113,9 +113,18 @@ export function PrintModal({
     },
   ];
 
+  const printTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (printTimerRef.current !== null) window.clearTimeout(printTimerRef.current);
+    };
+  }, []);
+
   const handlePrint = () => {
     // Allow React state to flush cleanly if user just switched options, then print
-    window.setTimeout(() => {
+    if (printTimerRef.current !== null) window.clearTimeout(printTimerRef.current);
+    printTimerRef.current = window.setTimeout(() => {
+      printTimerRef.current = null;
       triggerPrint();
     }, 40);
   };

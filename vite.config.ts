@@ -47,9 +47,39 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
           globIgnores: ['assets/aistudio/**'],
           navigateFallbackDenylist: [/^\/api\//],
+          runtimeCaching: [
+            {
+              urlPattern: /^https:\/\/pubchem\.ncbi\.nlm\.nih\.gov\/rest\/pug\/compound\/.*\/PNG/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'pubchem-structure-png-cors-v2',
+                expiration: {
+                  maxEntries: 60,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [200],
+                },
+              },
+            },
+            {
+              urlPattern: /^https:\/\/[a-z0-9-]+\.wikipedia\.org\/api\/rest_v1\/page\/summary\//i,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'wikipedia-compound-summary',
+                expiration: {
+                  maxEntries: 60,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+          ],
         },
         devOptions: {
           enabled: true,
@@ -72,6 +102,61 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+        },
+      },
+      // Exclude conversation media attachments (public/assets/aistudio/) from
+      // production web & Android APK bundles without touching source files.
+      {
+        name: 'exclude-aistudio-assets',
+        apply: 'build',
+        closeBundle(error?: Error): void {
+          if (error) {
+            return;
+          }
+          const aistudioDistDir = path.resolve(__dirname, 'dist/assets/aistudio');
+          if (fs.existsSync(aistudioDistDir)) {
+            fs.rmSync(aistudioDistDir, {recursive: true, force: true});
+          }
+        },
+      },
+      // Inject <link rel="preload"> for critical Latin + Vietnamese UI & heading
+      // webfonts so fonts arrive in parallel with JS and render with zero swap.
+      {
+        name: 'preload-critical-fonts',
+        apply: 'build',
+        transformIndexHtml: {
+          order: 'post',
+          handler(html, ctx) {
+            if (!ctx.bundle) {
+              return html;
+            }
+            const criticalPrefixes = [
+              'assets/be-vietnam-pro-latin-400-normal-',
+              'assets/be-vietnam-pro-vietnamese-400-normal-',
+              'assets/be-vietnam-pro-latin-600-normal-',
+              'assets/be-vietnam-pro-vietnamese-600-normal-',
+              'assets/be-vietnam-pro-latin-700-normal-',
+              'assets/be-vietnam-pro-vietnamese-700-normal-',
+              'assets/bricolage-grotesque-latin-700-normal-',
+              'assets/bricolage-grotesque-vietnamese-700-normal-',
+            ];
+            const assetNames = Object.keys(ctx.bundle);
+            const tags = criticalPrefixes
+              .map((prefix) => assetNames.find((name) => name.startsWith(prefix) && name.endsWith('.woff2')))
+              .filter((name): name is string => Boolean(name))
+              .map((name) => ({
+                tag: 'link',
+                attrs: {
+                  rel: 'preload',
+                  as: 'font',
+                  type: 'font/woff2',
+                  href: `/${name}`,
+                  crossorigin: '',
+                },
+                injectTo: 'head' as const,
+              }));
+            return tags.length > 0 ? {html, tags} : html;
+          },
         },
       },
     ],

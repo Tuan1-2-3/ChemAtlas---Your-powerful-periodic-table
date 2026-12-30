@@ -109,6 +109,13 @@ export function BalancerView({
   const resultRef = useRef<HTMLDivElement>(null);
   const isComposingRef = useRef<boolean>(false);
   const lastNonceRef = useRef<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const result = useMemo(() => balanceEquation(submitted, lang), [submitted, lang]);
   const reactionTags = useMemo(() => (result.ok ? classifyReaction(result) : []), [result]);
@@ -204,7 +211,8 @@ export function BalancerView({
     }
 
     setCopyState(ok ? 'copied' : 'error');
-    setTimeout(() => setCopyState('idle'), 2200);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => setCopyState('idle'), 2200);
   };
 
   return (

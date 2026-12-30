@@ -20,8 +20,13 @@
   --bg-mesh-2: rgba(129, 140, 248, 0.16);
   --bg-mesh-3: rgba(45, 212, 191, 0.14);
   --surface-glass: rgba(248, 251, 255, 0.70);
-  --surface-glass-strong: rgba(252, 253, 255, 0.96);
+  --surface-glass-strong: rgba(252, 253, 255, 0.98);
   --surface-tonal: rgba(229, 238, 249, 0.74);
+  --surface-stage: #ffffff;
+  --surface-stage-muted: #f0f5fb;
+  --stage-3d-inner: #ffffff;
+  --stage-3d-outer: #e9f0f9;
+  --stage-3d-bond: #64748b;
   --border-glass: rgba(255, 255, 255, 0.80);
   --border-hairline: rgba(15, 23, 42, 0.08);
   --rim-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.90), inset 0 -1px 0 0 rgba(15, 23, 42, 0.04);
@@ -47,8 +52,13 @@
   --bg-mesh-2: rgba(99, 102, 241, 0.15);
   --bg-mesh-3: rgba(20, 184, 166, 0.11);
   --surface-glass: rgba(18, 28, 48, 0.64);
-  --surface-glass-strong: rgba(18, 27, 45, 0.96);
+  --surface-glass-strong: rgba(18, 27, 45, 0.98);
   --surface-tonal: rgba(29, 42, 68, 0.66);
+  --surface-stage: #101a2e;
+  --surface-stage-muted: #182642;
+  --stage-3d-inner: #172642;
+  --stage-3d-outer: #0a1222;
+  --stage-3d-bond: #94a3b8;
   --border-glass: rgba(255, 255, 255, 0.12);
   --border-hairline: rgba(226, 232, 240, 0.09);
   --rim-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.14), inset 0 -1px 0 0 rgba(0, 0, 0, 0.28);
@@ -74,8 +84,13 @@
   --bg-mesh-2: rgba(45, 212, 191, 0.16);
   --bg-mesh-3: rgba(163, 230, 53, 0.12);
   --surface-glass: rgba(247, 253, 250, 0.70);
-  --surface-glass-strong: rgba(251, 254, 253, 0.96);
+  --surface-glass-strong: rgba(251, 254, 253, 0.98);
   --surface-tonal: rgba(223, 242, 235, 0.72);
+  --surface-stage: #ffffff;
+  --surface-stage-muted: #edf7f3;
+  --stage-3d-inner: #ffffff;
+  --stage-3d-outer: #e6f3ee;
+  --stage-3d-bond: #64748b;
   --accent-primary: #047857;
   --accent-primary-hover: #065f46;
   --accent-text: #047857;
@@ -91,8 +106,13 @@
   --bg-mesh-2: rgba(20, 184, 166, 0.14);
   --bg-mesh-3: rgba(132, 204, 22, 0.08);
   --surface-glass: rgba(14, 34, 29, 0.64);
-  --surface-glass-strong: rgba(15, 32, 28, 0.96);
+  --surface-glass-strong: rgba(15, 32, 28, 0.98);
   --surface-tonal: rgba(22, 50, 42, 0.64);
+  --surface-stage: #0d1f1b;
+  --surface-stage-muted: #142e27;
+  --stage-3d-inner: #142f28;
+  --stage-3d-outer: #081512;
+  --stage-3d-bond: #94a3b8;
   --accent-primary: #34d399;
   --accent-primary-hover: #6ee7b7;
   --accent-text: #6ee7b7;
@@ -110,8 +130,13 @@
   --bg-mesh-2: rgba(192, 132, 252, 0.15);
   --bg-mesh-3: rgba(96, 165, 250, 0.13);
   --surface-glass: rgba(251, 249, 255, 0.72);
-  --surface-glass-strong: rgba(253, 252, 255, 0.96);
+  --surface-glass-strong: rgba(253, 252, 255, 0.98);
   --surface-tonal: rgba(235, 229, 249, 0.74);
+  --surface-stage: #ffffff;
+  --surface-stage-muted: #f3f0fa;
+  --stage-3d-inner: #ffffff;
+  --stage-3d-outer: #eeeaf8;
+  --stage-3d-bond: #64748b;
   --accent-primary: #6d28d9;
   --accent-primary-hover: #5b21b6;
   --accent-text: #6d28d9;
@@ -127,8 +152,13 @@
   --bg-mesh-2: rgba(192, 132, 252, 0.13);
   --bg-mesh-3: rgba(56, 189, 248, 0.09);
   --surface-glass: rgba(29, 21, 49, 0.65);
-  --surface-glass-strong: rgba(27, 20, 44, 0.96);
+  --surface-glass-strong: rgba(27, 20, 44, 0.98);
   --surface-tonal: rgba(42, 31, 68, 0.64);
+  --surface-stage: #191229;
+  --surface-stage-muted: #251b3d;
+  --stage-3d-inner: #251c3d;
+  --stage-3d-outer: #110c1e;
+  --stage-3d-bond: #a1a1aa;
   --accent-primary: #c4b5fd;
   --accent-primary-hover: #ddd6fe;
   --accent-text: #ddd6fe;
@@ -146,8 +176,13 @@
   --bg-mesh-2: rgba(251, 146, 60, 0.13);
   --bg-mesh-3: rgba(217, 70, 239, 0.11);
   --surface-glass: rgba(255, 249, 251, 0.72);
-  --surface-glass-strong: rgba(255, 252, 253, 0.96);
+  --surface-glass-strong: rgba(255, 252, 253, 0.98);
   --surface-tonal: rgba(248, 229, 236, 0.74);
+  --surface-stage: #ffffff;
+  --surface-stage-muted: #faf0f4;
+  --stage-3d-inner: #ffffff;
+  --stage-3d-outer: #f7eaeF;
+  --stage-3d-bond: #64748b;
   --accent-primary: #be123c;
   --accent-primary-hover: #9f1239;
   --accent-text: #be123c;
@@ -163,8 +198,13 @@
   --bg-mesh-2: rgba(251, 113, 133, 0.12);
   --bg-mesh-3: rgba(192, 132, 252, 0.10);
   --surface-glass: rgba(42, 20, 30, 0.65);
-  --surface-glass-strong: rgba(38, 19, 28, 0.96);
+  --surface-glass-strong: rgba(38, 19, 28, 0.98);
   --surface-tonal: rgba(58, 29, 42, 0.64);
+  --surface-stage: #24111a;
+  --surface-stage-muted: #331926;
+  --stage-3d-inner: #311824;
+  --stage-3d-outer: #190c12;
+  --stage-3d-bond: #a1a1aa;
   --accent-primary: #fda4af;
   --accent-primary-hover: #fecdd3;
   --accent-text: #fecdd3;
@@ -182,8 +222,13 @@
   --bg-mesh-2: rgba(251, 146, 60, 0.14);
   --bg-mesh-3: rgba(234, 179, 8, 0.12);
   --surface-glass: rgba(255, 252, 245, 0.72);
-  --surface-glass-strong: rgba(255, 253, 249, 0.96);
+  --surface-glass-strong: rgba(255, 253, 249, 0.98);
   --surface-tonal: rgba(245, 234, 214, 0.74);
+  --surface-stage: #ffffff;
+  --surface-stage-muted: #f9f3e8;
+  --stage-3d-inner: #ffffff;
+  --stage-3d-outer: #f5eddf;
+  --stage-3d-bond: #64748b;
   --accent-primary: #b45309;
   --accent-primary-hover: #92400e;
   --accent-text: #92400e;
@@ -199,8 +244,13 @@
   --bg-mesh-2: rgba(251, 146, 60, 0.12);
   --bg-mesh-3: rgba(217, 119, 6, 0.09);
   --surface-glass: rgba(39, 29, 15, 0.65);
-  --surface-glass-strong: rgba(36, 27, 14, 0.96);
+  --surface-glass-strong: rgba(36, 27, 14, 0.98);
   --surface-tonal: rgba(54, 41, 21, 0.64);
+  --surface-stage: #22190c;
+  --surface-stage-muted: #302412;
+  --stage-3d-inner: #2f2312;
+  --stage-3d-outer: #171108;
+  --stage-3d-bond: #a8a29e;
   --accent-primary: #fbbf24;
   --accent-primary-hover: #fcd34d;
   --accent-text: #fcd34d;
@@ -218,8 +268,13 @@
   --bg-mesh-2: rgba(56, 189, 248, 0.15);
   --bg-mesh-3: rgba(52, 211, 153, 0.12);
   --surface-glass: rgba(246, 253, 253, 0.72);
-  --surface-glass-strong: rgba(251, 254, 254, 0.96);
+  --surface-glass-strong: rgba(251, 254, 254, 0.98);
   --surface-tonal: rgba(221, 241, 240, 0.74);
+  --surface-stage: #ffffff;
+  --surface-stage-muted: #ecf6f6;
+  --stage-3d-inner: #ffffff;
+  --stage-3d-outer: #e4f2f2;
+  --stage-3d-bond: #64748b;
   --accent-primary: #0f766e;
   --accent-primary-hover: #115e59;
   --accent-text: #0f766e;
@@ -235,8 +290,13 @@
   --bg-mesh-2: rgba(14, 165, 233, 0.13);
   --bg-mesh-3: rgba(16, 185, 129, 0.10);
   --surface-glass: rgba(14, 34, 38, 0.65);
-  --surface-glass-strong: rgba(14, 31, 35, 0.96);
+  --surface-glass-strong: rgba(14, 31, 35, 0.98);
   --surface-tonal: rgba(22, 49, 54, 0.64);
+  --surface-stage: #0c1d21;
+  --surface-stage-muted: #142d32;
+  --stage-3d-inner: #132d32;
+  --stage-3d-outer: #071517;
+  --stage-3d-bond: #94a3b8;
   --accent-primary: #5eead4;
   --accent-primary-hover: #99f6e4;
   --accent-text: #5eead4;
@@ -254,8 +314,13 @@
   --bg-mesh-2: rgba(129, 140, 248, 0.16);
   --bg-mesh-3: rgba(56, 189, 248, 0.12);
   --surface-glass: rgba(249, 250, 255, 0.72);
-  --surface-glass-strong: rgba(252, 253, 255, 0.96);
+  --surface-glass-strong: rgba(252, 253, 255, 0.98);
   --surface-tonal: rgba(228, 232, 249, 0.74);
+  --surface-stage: #ffffff;
+  --surface-stage-muted: #eff1fa;
+  --stage-3d-inner: #ffffff;
+  --stage-3d-outer: #e9ecf8;
+  --stage-3d-bond: #64748b;
   --accent-primary: #4338ca;
   --accent-primary-hover: #3730a3;
   --accent-text: #4338ca;
@@ -271,8 +336,13 @@
   --bg-mesh-2: rgba(129, 140, 248, 0.13);
   --bg-mesh-3: rgba(168, 85, 247, 0.10);
   --surface-glass: rgba(21, 24, 49, 0.65);
-  --surface-glass-strong: rgba(20, 23, 45, 0.96);
+  --surface-glass-strong: rgba(20, 23, 45, 0.98);
   --surface-tonal: rgba(32, 37, 68, 0.64);
+  --surface-stage: #12152b;
+  --surface-stage-muted: #1b203f;
+  --stage-3d-inner: #1a1f3d;
+  --stage-3d-outer: #0c0e1f;
+  --stage-3d-bond: #94a3b8;
   --accent-primary: #a5b4fc;
   --accent-primary-hover: #c7d2fe;
   --accent-text: #c7d2fe;
@@ -290,8 +360,13 @@
   --bg-mesh-2: rgba(148, 163, 184, 0.13);
   --bg-mesh-3: rgba(71, 85, 105, 0.08);
   --surface-glass: rgba(252, 252, 253, 0.74);
-  --surface-glass-strong: rgba(255, 255, 255, 0.97);
+  --surface-glass-strong: rgba(255, 255, 255, 0.98);
   --surface-tonal: rgba(232, 235, 240, 0.76);
+  --surface-stage: #ffffff;
+  --surface-stage-muted: #f2f3f5;
+  --stage-3d-inner: #ffffff;
+  --stage-3d-outer: #eceef1;
+  --stage-3d-bond: #64748b;
   --accent-primary: #1e293b;
   --accent-primary-hover: #0f172a;
   --accent-text: #0f172a;
@@ -307,8 +382,13 @@
   --bg-mesh-2: rgba(100, 116, 139, 0.09);
   --bg-mesh-3: rgba(71, 85, 105, 0.08);
   --surface-glass: rgba(24, 27, 34, 0.68);
-  --surface-glass-strong: rgba(24, 27, 34, 0.97);
+  --surface-glass-strong: rgba(24, 27, 34, 0.98);
   --surface-tonal: rgba(36, 40, 49, 0.68);
+  --surface-stage: #151820;
+  --surface-stage-muted: #1f232d;
+  --stage-3d-inner: #21252e;
+  --stage-3d-outer: #0e1014;
+  --stage-3d-bond: #9ca3af;
   --accent-primary: #e2e8f0;
   --accent-primary-hover: #ffffff;
   --accent-text: #f1f5f9;
@@ -320,6 +400,14 @@
 }
 
 @layer base {
+  :root:not(.dark) {
+    color-scheme: only light;
+  }
+
+  :root.dark {
+    color-scheme: dark;
+  }
+
   html {
     font-family: var(--font-sans);
     background-color: var(--bg-canvas);
@@ -332,7 +420,29 @@
     min-height: 100vh;
     background-color: var(--bg-canvas);
     color: var(--text-primary);
-    transition: background-color 220ms cubic-bezier(0.16, 1, 0.3, 1), color 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  html[data-booting="1"],
+  html[data-booting="1"] *,
+  html[data-theme-switching="1"],
+  html[data-theme-switching="1"] *,
+  html[data-theme-switching="1"] *::before,
+  html[data-theme-switching="1"] *::after {
+    transition: none !important;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+
+  ::view-transition-old(root) {
+    z-index: 1;
+  }
+
+  ::view-transition-new(root) {
+    z-index: 2;
   }
 
   /* Display face for primary & section headings outside A4/A3 print sheets */
@@ -428,7 +538,6 @@
   -webkit-backdrop-filter: blur(20px) saturate(165%);
   border-bottom: 1px solid var(--border-glass);
   box-shadow: var(--shadow-glass);
-  transition: background-color 200ms cubic-bezier(0.16, 1, 0.3, 1), border-color 200ms ease;
 }
 
 .glass-panel {
@@ -437,7 +546,6 @@
   -webkit-backdrop-filter: blur(14px) saturate(140%);
   border: 1px solid var(--border-glass);
   box-shadow: var(--rim-specular), var(--shadow-glass);
-  transition: background-color 200ms cubic-bezier(0.16, 1, 0.3, 1), border-color 200ms ease;
 }
 
 .glass-strong {
@@ -449,7 +557,6 @@
 .glass-tonal {
   background: var(--surface-tonal);
   border: 1px solid var(--border-hairline);
-  transition: background-color 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* Dynamic Material You accent utilities */

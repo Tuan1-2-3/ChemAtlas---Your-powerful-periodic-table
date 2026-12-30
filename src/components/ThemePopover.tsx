@@ -1,18 +1,23 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Download, Monitor, Moon, Palette, Sun, X } from 'lucide-react';
+import { Check, Download, Monitor, Moon, Palette, Smartphone, Sun, X } from 'lucide-react';
 import { MATERIAL_PALETTES } from '../data/palettes';
 import { usePWAInstall } from '../hooks/usePWA';
 import { LanguageSwitch, useI18n } from '../i18n/I18nContext';
 import type { PaletteId, ThemeMode } from '../types/chemistry';
+import { getNativeDynamicThemeBundle, NATIVE_PALETTE_CHANGE_EVENT } from '../utils/platform';
+import {
+  extractThemeTransitionTrigger,
+  type ThemeTransitionTrigger,
+} from '../utils/theme';
 
 interface ThemePopoverProps {
   themeMode: ThemeMode;
-  onChangeThemeMode: (mode: ThemeMode) => void;
+  onChangeThemeMode: (mode: ThemeMode, trigger?: ThemeTransitionTrigger) => void;
   systemIsDark: boolean;
   isDark: boolean;
   palette: PaletteId;
-  onChangePalette: (palette: PaletteId) => void;
+  onChangePalette: (palette: PaletteId, trigger?: ThemeTransitionTrigger) => void;
   /** Render compact icon-only button on tight spaces */
   compact?: boolean;
 }
@@ -46,8 +51,18 @@ export function ThemePopover({
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const [dynamicBundle, setDynamicBundle] = useState(() => getNativeDynamicThemeBundle());
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const syncNativePalette = () => setDynamicBundle(getNativeDynamicThemeBundle());
+    syncNativePalette();
+    window.addEventListener(NATIVE_PALETTE_CHANGE_EVENT, syncNativePalette);
+    return () => {
+      window.removeEventListener(NATIVE_PALETTE_CHANGE_EVENT, syncNativePalette);
+    };
+  }, [open]);
 
   const updatePosition = useCallback(() => {
     const mobile = window.innerWidth < 640;
@@ -106,7 +121,9 @@ export function ThemePopover({
   }, [open, updatePosition]);
 
   const activePalette =
-    MATERIAL_PALETTES.find((p) => p.id === palette) ?? MATERIAL_PALETTES[0];
+    palette === 'dynamic' && dynamicBundle
+      ? dynamicBundle.meta
+      : MATERIAL_PALETTES.find((p) => p.id === palette) ?? MATERIAL_PALETTES[0];
 
   const dialogContent = (
     <>
@@ -157,10 +174,10 @@ export function ThemePopover({
                 key={id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => onChangeThemeMode(id)}
-                className={`inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
+                onClick={(ev) => onChangeThemeMode(id, extractThemeTransitionTrigger(ev))}
+                className={`inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-[transform,box-shadow,opacity] duration-150 whitespace-nowrap ${
                   active
-                    ? 'bg-white text-slate-950 shadow-sm dark:bg-slate-800 dark:text-white'
+                    ? 'bg-[var(--surface-stage)] text-slate-950 shadow-sm dark:text-white'
                     : 'text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white'
                 }`}
               >
@@ -183,6 +200,52 @@ export function ThemePopover({
           </span>
         </div>
 
+        {dynamicBundle && (
+          <button
+            type="button"
+            aria-pressed={palette === 'dynamic'}
+            onClick={(ev) => onChangePalette('dynamic', extractThemeTransitionTrigger(ev))}
+            className={`mt-2.5 flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl border px-3 py-2 text-left transition-[transform,box-shadow,opacity,border-color] duration-150 ${
+              palette === 'dynamic'
+                ? 'accent-soft shadow-sm'
+                : 'border-[var(--border-hairline)] bg-[var(--surface-tonal)] text-slate-700 hover:brightness-95 dark:text-slate-200 dark:hover:brightness-110'
+            }`}
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="relative flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full ring-1 ring-slate-900/15 dark:ring-white/25"
+                style={{
+                  background: `linear-gradient(135deg, ${
+                    isDark ? dynamicBundle.meta.swatchDark : dynamicBundle.meta.swatchLight
+                  } 55%, ${dynamicBundle.meta.swatchSecondary} 55%)`,
+                }}
+              >
+                {palette === 'dynamic' && (
+                  <Check
+                    className="h-3.5 w-3.5 drop-shadow-sm"
+                    style={{
+                      color: isDark
+                        ? dynamicBundle.darkTokens['--accent-on-primary']
+                        : dynamicBundle.lightTokens['--accent-on-primary'],
+                    }}
+                    strokeWidth={3}
+                  />
+                )}
+              </span>
+              <span className="min-w-0 leading-tight">
+                <span className="block truncate text-[11.5px] font-semibold">
+                  {isEn ? dynamicBundle.meta.nameEn : dynamicBundle.meta.name}
+                </span>
+                <span className="block truncate text-[10px] opacity-70">
+                  {t('Đồng bộ hình nền (Android 12+)', 'Wallpaper colors (Android 12+)')}
+                </span>
+              </span>
+            </div>
+            <Smartphone className="h-3.5 w-3.5 shrink-0 opacity-65" />
+          </button>
+        )}
+
         <div className="mt-2.5 grid grid-cols-2 gap-2">
           {MATERIAL_PALETTES.map((p) => {
             const active = palette === p.id;
@@ -192,11 +255,11 @@ export function ThemePopover({
                 key={p.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => onChangePalette(p.id)}
-                className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-all ${
+                onClick={(ev) => onChangePalette(p.id, extractThemeTransitionTrigger(ev))}
+                className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-[transform,box-shadow,opacity,border-color] duration-150 ${
                   active
                     ? 'accent-soft shadow-sm'
-                    : 'border-slate-900/8 bg-white/45 text-slate-700 hover:bg-white/85 dark:border-white/10 dark:bg-slate-800/40 dark:text-slate-200 dark:hover:bg-slate-800/75'
+                    : 'border-[var(--border-hairline)] bg-[var(--surface-tonal)] text-slate-700 hover:brightness-95 dark:text-slate-200 dark:hover:brightness-110'
                 }`}
               >
                 <span
@@ -249,7 +312,7 @@ export function ThemePopover({
               <button
                 type="button"
                 onClick={() => setShowIOSGuide((prev) => !prev)}
-                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-900/10 bg-white/55 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-white/90 dark:border-white/12 dark:bg-slate-800/50 dark:text-slate-200 dark:hover:bg-slate-800"
+                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-tonal)] px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:brightness-95 dark:text-slate-200 dark:hover:brightness-110"
               >
                 <Download className="h-3.5 w-3.5 shrink-0" />
                 {t('Thêm vào màn hình chính (iOS)', 'Add to Home Screen (iOS)')}
@@ -285,7 +348,7 @@ export function ThemePopover({
         className={`inline-flex h-8 cursor-pointer items-center gap-2 rounded-xl border px-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
           open
             ? 'accent-soft'
-            : 'border-slate-900/10 bg-white/60 text-slate-700 hover:bg-white/95 dark:border-white/12 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-800'
+            : 'border-[var(--border-hairline)] bg-[var(--surface-tonal)] text-slate-700 hover:brightness-95 dark:text-slate-200 dark:hover:brightness-110'
         }`}
       >
         <span
@@ -304,7 +367,7 @@ export function ThemePopover({
         createPortal(
           isMobile ? (
             <div
-              className="safe-modal-pad fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/40"
+              className="safe-modal-pad fixed inset-0 z-[70] flex items-center justify-center bg-black/45"
               onClick={(ev) => {
                 if (ev.target === ev.currentTarget) setOpen(false);
               }}

@@ -96,7 +96,8 @@ export type PaletteId =
   | 'amber'
   | 'teal'
   | 'indigo'
-  | 'mono';
+  | 'mono'
+  | 'dynamic';
 
 export type TemperatureUnit = 'C' | 'F' | 'K';
 

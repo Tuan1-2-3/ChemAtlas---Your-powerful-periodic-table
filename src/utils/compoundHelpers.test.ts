@@ -13,6 +13,7 @@ import {
   parseExperimentalFromPugView,
   parsePubChem3DConformer,
   projectMolecule3D,
+  reinforceThinStrokes,
   resolveLocalAlias,
   rotatePoint3D,
 } from './compoundHelpers.ts';
@@ -66,6 +67,14 @@ describe('compoundHelpers', () => {
     );
     assert.equal(localizePhysicalPhrase('Warning', 'vi'), 'Cảnh báo');
     assert.equal(localizePhysicalPhrase('Danger', 'vi'), 'Nguy hiểm');
+    assert.equal(
+      localizePhysicalPhrase('1.23 at 64 deg F (NTP, 1992) - denser than water; will sink', 'vi'),
+      '1.23 ở 64 °F (NTP, 1992) - nặng hơn nước; sẽ chìm',
+    );
+    assert.equal(
+      localizePhysicalPhrase('0.79 at 68 deg F - less dense than water; will float', 'vi'),
+      '0.79 ở 68 °F - nhẹ hơn nước; sẽ nổi',
+    );
     assert.equal(
       localizePhysicalPhrase('In water, 2.0 × 10⁴ mg/L at 25 °C', 'en'),
       'In water, 2.0 × 10⁴ mg/L at 25 °C',
@@ -218,5 +227,25 @@ describe('compoundHelpers', () => {
     assert.equal(list.length, 10);
     assert.equal(list[0].cid, 5);
     assert.equal(list.filter((x) => x.cid === 5).length, 1);
+  });
+
+  it('reinforces thin strokes while leaving distant white pixels and CPK hues intact', () => {
+    const w = 5;
+    const h = 5;
+    const buf = new Uint8ClampedArray(w * h * 4).fill(255);
+    // Single red oxygen pixel at center (2,2)
+    const center = (2 * w + 2) * 4;
+    buf[center] = 220;
+    buf[center + 1] = 20;
+    buf[center + 2] = 20;
+    const out = reinforceThinStrokes(buf, w, h, 0.65);
+    // Neighbor (1,2) picks up red hue instead of turning gray
+    const left = (2 * w + 1) * 4;
+    assert.ok(out[left] > out[left + 1] + 100);
+    assert.ok(out[left + 1] < 160);
+    // Distant corner (0,0) remains pure white
+    assert.equal(out[0], 255);
+    assert.equal(out[1], 255);
+    assert.equal(out[2], 255);
   });
 });

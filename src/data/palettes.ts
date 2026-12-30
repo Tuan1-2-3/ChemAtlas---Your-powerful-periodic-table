@@ -11,6 +11,8 @@ export interface PaletteMeta {
   swatchSecondary: string;
   /** Dark-mode primary swatch shown in the picker */
   swatchDark: string;
+  /** Dark-mode canvas background for system browser chrome / theme-color */
+  canvasDark: string;
 }
 
 export const MATERIAL_PALETTES: ReadonlyArray<PaletteMeta> = [
@@ -22,6 +24,7 @@ export const MATERIAL_PALETTES: ReadonlyArray<PaletteMeta> = [
     swatchLight: '#1d4ed8',
     swatchSecondary: '#60a5fa',
     swatchDark: '#60a5fa',
+    canvasDark: '#090f1d',
   },
   {
     id: 'emerald',
@@ -31,6 +34,7 @@ export const MATERIAL_PALETTES: ReadonlyArray<PaletteMeta> = [
     swatchLight: '#047857',
     swatchSecondary: '#34d399',
     swatchDark: '#34d399',
+    canvasDark: '#081512',
   },
   {
     id: 'lavender',
@@ -40,6 +44,7 @@ export const MATERIAL_PALETTES: ReadonlyArray<PaletteMeta> = [
     swatchLight: '#6d28d9',
     swatchSecondary: '#a78bfa',
     swatchDark: '#c4b5fd',
+    canvasDark: '#110c1e',
   },
   {
     id: 'rose',
@@ -49,6 +54,7 @@ export const MATERIAL_PALETTES: ReadonlyArray<PaletteMeta> = [
     swatchLight: '#be123c',
     swatchSecondary: '#fb7185',
     swatchDark: '#fda4af',
+    canvasDark: '#190c12',
   },
   {
     id: 'amber',
@@ -58,6 +64,7 @@ export const MATERIAL_PALETTES: ReadonlyArray<PaletteMeta> = [
     swatchLight: '#b45309',
     swatchSecondary: '#fbbf24',
     swatchDark: '#fbbf24',
+    canvasDark: '#171108',
   },
   {
     id: 'teal',
@@ -67,6 +74,7 @@ export const MATERIAL_PALETTES: ReadonlyArray<PaletteMeta> = [
     swatchLight: '#0f766e',
     swatchSecondary: '#2dd4bf',
     swatchDark: '#5eead4',
+    canvasDark: '#071517',
   },
   {
     id: 'indigo',
@@ -76,6 +84,7 @@ export const MATERIAL_PALETTES: ReadonlyArray<PaletteMeta> = [
     swatchLight: '#4338ca',
     swatchSecondary: '#818cf8',
     swatchDark: '#a5b4fc',
+    canvasDark: '#0c0e1f',
   },
   {
     id: 'mono',
@@ -85,11 +94,25 @@ export const MATERIAL_PALETTES: ReadonlyArray<PaletteMeta> = [
     swatchLight: '#334155',
     swatchSecondary: '#94a3b8',
     swatchDark: '#e2e8f0',
+    canvasDark: '#0e1014',
   },
 ];
+
+export const DYNAMIC_PALETTE_ID: PaletteId = 'dynamic';
+
+export const DYNAMIC_PALETTE_META: PaletteMeta = {
+  id: 'dynamic',
+  name: 'Theo thiết bị',
+  nameEn: 'Device Dynamic',
+  subtitle: 'Android 12+',
+  swatchLight: '#1d4ed8',
+  swatchSecondary: '#60a5fa',
+  swatchDark: '#60a5fa',
+  canvasDark: '#090f1d',
+};
 
 export const DEFAULT_PALETTE_ID: PaletteId = 'ocean';
 
 export function isValidPaletteId(value: string | null): value is PaletteId {
-  return MATERIAL_PALETTES.some((p) => p.id === value);
+  return value === 'dynamic' || MATERIAL_PALETTES.some((p) => p.id === value);
 }

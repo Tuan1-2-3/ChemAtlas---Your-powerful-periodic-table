@@ -9,8 +9,6 @@ import type { CalculatorTabId } from './components/CalculatorView';
 import { ElementInspector } from './components/ElementInspector';
 import { OfflineBanner } from './components/OfflineBanner';
 import { PeriodicTableView } from './components/PeriodicTableView';
-import { PrintRoot } from './components/print/PrintRoot';
-import { QuickSearchModal } from './components/QuickSearchModal';
 import { ThemePopover } from './components/ThemePopover';
 import { LanguageSwitch, useI18n } from './i18n/I18nContext';
 import { ELEMENT_BY_Z } from './data/elements';
@@ -18,13 +16,20 @@ import { DEFAULT_PALETTE_ID, isValidPaletteId } from './data/palettes';
 import type { FormulaActionTarget } from './data/formulas';
 import {
   getNativeSafeAreaInsets,
-  syncNativeStatusBarStyle,
+  isMaterialYouSupported,
+  NATIVE_PALETTE_CHANGE_EVENT,
+  resolveEffectivePalette,
 } from './utils/platform';
 import {
   loadPrintPreferences,
   savePrintPreferences,
   type PrintPreferences,
 } from './utils/printHelpers';
+import type { ThemeTransitionTrigger } from './utils/theme';
+import {
+  applyThemeDomState,
+  runCircularThemeTransition,
+} from './utils/themeTransition';
 import type {
   AppView,
   ElementCategory,
@@ -63,6 +68,12 @@ const GuideView = lazy(() =>
 );
 const PrintModal = lazy(() =>
   import('./components/print/PrintModal').then((m) => ({ default: m.PrintModal })),
+);
+const PrintRoot = lazy(() =>
+  import('./components/print/PrintRoot').then((m) => ({ default: m.PrintRoot })),
+);
+const QuickSearchModal = lazy(() =>
+  import('./components/QuickSearchModal').then((m) => ({ default: m.QuickSearchModal })),
 );
 
 function ViewLoadingSkeleton() {
@@ -119,7 +130,9 @@ function getInitialThemeMode(): ThemeMode {
 function getInitialPalette(): PaletteId {
   try {
     const saved = window.localStorage.getItem('pt-palette');
-    if (isValidPaletteId(saved)) return saved;
+    if (isValidPaletteId(saved)) {
+      return resolveEffectivePalette(saved);
+    }
   } catch {
     // Ignore storage errors
   }
@@ -153,7 +166,9 @@ export default function App() {
   const [exceptionsOnly, setExceptionsOnly] = useState<boolean>(false);
   const [activeZ, setActiveZ] = useState<number | null>(null);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
+  const [searchArmed, setSearchArmed] = useState<boolean>(false);
   const [printOpen, setPrintOpen] = useState<boolean>(false);
+  const [printArmed, setPrintArmed] = useState<boolean>(false);
   const [printPrefs, setPrintPrefs] = useState<PrintPreferences>(loadPrintPreferences);
   const [balancerReq, setBalancerReq] = useState<{ equation: string; nonce: number } | null>(null);
   const [ionReq, setIonReq] = useState<{ query: string; nonce: number } | null>(null);
@@ -220,29 +235,51 @@ export default function App() {
     }
   }, []);
 
+  // Remove initial boot transition guard right after the first painted frame
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', isDark);
-    syncNativeStatusBarStyle(isDark);
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) {
-      metaTheme.setAttribute('content', isDark ? '#0b1120' : '#0f766e');
-    }
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        document.documentElement.removeAttribute('data-booting');
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+    };
+  }, []);
+
+  useEffect(() => {
+    applyThemeDomState(palette, isDark);
     try {
       window.localStorage.setItem('pt-theme-mode', themeMode);
       window.localStorage.setItem('pt-theme', isDark ? 'dark' : 'light');
-    } catch {
-      // Ignore storage errors
-    }
-  }, [isDark, themeMode]);
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-palette', palette);
-    try {
       window.localStorage.setItem('pt-palette', palette);
     } catch {
       // Ignore storage errors
     }
-  }, [palette]);
+  }, [isDark, themeMode, palette]);
+
+  // Refresh dynamic wallpaper colors when Android resumes or wallpaper/configuration changes
+  useEffect(() => {
+    const onNativePaletteChange = () => {
+      if (palette !== 'dynamic') return;
+      if (!isMaterialYouSupported()) {
+        setPalette(DEFAULT_PALETTE_ID);
+        return;
+      }
+      applyThemeDomState('dynamic', isDark);
+    };
+    window.addEventListener(NATIVE_PALETTE_CHANGE_EVENT, onNativePaletteChange);
+    return () => {
+      window.removeEventListener(NATIVE_PALETTE_CHANGE_EVENT, onNativePaletteChange);
+    };
+  }, [palette, isDark]);
+
+  // Clear inline critical boot background once stylesheet rules control canvas
+  useEffect(() => {
+    document.documentElement.style.backgroundColor = '';
+  }, []);
 
   useEffect(() => {
     try {
@@ -273,14 +310,28 @@ export default function App() {
   }, [printPrefs]);
 
   useEffect(() => {
+    if (searchOpen) setSearchArmed(true);
+  }, [searchOpen]);
+
+  useEffect(() => {
+    if (printOpen) setPrintArmed(true);
+  }, [printOpen]);
+
+  useEffect(() => {
+    const onBeforePrint = () => setPrintArmed(true);
     const onKeyDown = (ev: KeyboardEvent) => {
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'k') {
         ev.preventDefault();
+        setSearchArmed(true);
         setSearchOpen(true);
       }
     };
+    window.addEventListener('beforeprint', onBeforePrint);
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('beforeprint', onBeforePrint);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
   const toggleCompare = (z: number) => {
@@ -379,14 +430,42 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleChangeThemeMode = (
+    nextMode: ThemeMode,
+    trigger?: ThemeTransitionTrigger,
+  ) => {
+    const nextIsDark = nextMode === 'auto' ? systemIsDark : nextMode === 'dark';
+    runCircularThemeTransition({
+      trigger,
+      visualChange: nextIsDark !== isDark,
+      nextPalette: palette,
+      nextIsDark,
+      applyReactState: () => setThemeMode(nextMode),
+    });
+  };
+
+  const handleChangePalette = (
+    nextPalette: PaletteId,
+    trigger?: ThemeTransitionTrigger,
+  ) => {
+    const resolvedPalette = resolveEffectivePalette(nextPalette);
+    runCircularThemeTransition({
+      trigger,
+      visualChange: resolvedPalette !== palette,
+      nextPalette: resolvedPalette,
+      nextIsDark: isDark,
+      applyReactState: () => setPalette(resolvedPalette),
+    });
+  };
+
   const appearanceControl = (
     <ThemePopover
       themeMode={themeMode}
-      onChangeThemeMode={setThemeMode}
+      onChangeThemeMode={handleChangeThemeMode}
       systemIsDark={systemIsDark}
       isDark={isDark}
       palette={palette}
-      onChangePalette={setPalette}
+      onChangePalette={handleChangePalette}
     />
   );
 
@@ -660,14 +739,18 @@ export default function App() {
       />
 
       {/* Quick Search Palette */}
-      <QuickSearchModal
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        onSelectElement={(z) => setActiveZ(z)}
-        onNavigateView={(nextView) => setView(nextView)}
-        onSelectIon={handleSelectIon}
-        onSelectFormula={handleSelectFormula}
-      />
+      {(searchArmed || searchOpen) && (
+        <Suspense fallback={null}>
+          <QuickSearchModal
+            open={searchOpen}
+            onClose={() => setSearchOpen(false)}
+            onSelectElement={(z) => setActiveZ(z)}
+            onNavigateView={(nextView) => setView(nextView)}
+            onSelectIon={handleSelectIon}
+            onSelectFormula={handleSelectFormula}
+          />
+        </Suspense>
+      )}
 
       {/* Print Options & Scaled Preview Dialog */}
       {printOpen && (
@@ -687,8 +770,12 @@ export default function App() {
       <OfflineBanner />
     </div>
 
-    {/* Dedicated Print-Only Sheets (A4/A3 Landscape, zero clipping) */}
-    <PrintRoot layout={printPrefs.layout} ink={printPrefs.ink} />
+    {/* Dedicated Print-Only Sheets (lazy-mounted on print intent or beforeprint) */}
+    {(printArmed || printOpen) && (
+      <Suspense fallback={null}>
+        <PrintRoot layout={printPrefs.layout} ink={printPrefs.ink} />
+      </Suspense>
+    )}
   </>
   );
 }
