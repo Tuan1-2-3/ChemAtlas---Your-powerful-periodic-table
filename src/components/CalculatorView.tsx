@@ -33,7 +33,7 @@ interface CalculatorViewProps {
   onOpenElement: (z: number) => void;
   onNavigateView: (view: AppView) => void;
   appearanceControl?: React.ReactNode;
-  initialTabRequest?: { tab: CalculatorTabId; nonce: number } | null;
+  initialTabRequest?: { tab: CalculatorTabId; formula?: string; nonce: number } | null;
 }
 
 const TABS: ReadonlyArray<{ id: CalculatorTabId; labelVi: string; labelEn: string; icon: typeof Atom }> = [
@@ -219,14 +219,17 @@ export function CalculatorView({
   useEffect(() => {
     if (!initialTabRequest) return;
     setTab(initialTabRequest.tab);
+    if (initialTabRequest.formula) {
+      setFormulaInput(autoSubscriptInput(initialTabRequest.formula));
+    }
   }, [initialTabRequest]);
 
   return (
     <div className="space-y-4">
-      <section className="glass-panel rounded-3xl p-4 sm:p-6">
+      <section className="glass-panel rounded-2xl p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="inline-flex items-center gap-2 text-xl font-bold text-slate-950 sm:text-2xl dark:text-white">
+            <h1 className="inline-flex items-center gap-2 font-display text-xl font-bold tracking-tight text-slate-950 sm:text-2xl dark:text-white">
               <Calculator className="accent-text h-5 w-5 sm:h-6 sm:w-6" />
               {t('Máy Tính Hóa Học', 'Chemistry Calculator')}
             </h1>
@@ -250,7 +253,7 @@ export function CalculatorView({
             <button
               type="button"
               onClick={() => onNavigateView('formulas')}
-              className="glass-tonal inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-slate-800 transition-colors hover:bg-white/90 whitespace-nowrap shrink-0 dark:text-slate-100 dark:hover:bg-slate-800"
+              className="glass-control inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold text-slate-800 transition-colors whitespace-nowrap shrink-0 dark:text-slate-100"
             >
               <BookMarked className="accent-text h-3.5 w-3.5" />
               {isEn
@@ -261,32 +264,32 @@ export function CalculatorView({
           </div>
         </div>
 
-        <div
-          role="tablist"
-          aria-label={t('Các công cụ tính toán hóa học', 'Chemistry calculator tools')}
-          className="no-scrollbar mt-4 flex items-center gap-1.5 overflow-x-auto pb-0.5"
-        >
-          {TABS.map((tabItem) => {
-            const Icon = tabItem.icon;
-            const active = tab === tabItem.id;
-            return (
-              <button
-                key={tabItem.id}
-                role="tab"
-                type="button"
-                aria-selected={active}
-                onClick={() => setTab(tabItem.id)}
-                className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'accent-btn shadow-sm'
-                    : 'glass-tonal text-slate-700 hover:bg-white/80 hover:text-slate-950 dark:text-slate-200 dark:hover:bg-slate-800/80 dark:hover:text-white'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
-                {isEn ? tabItem.labelEn : tabItem.labelVi}
-              </button>
-            );
-          })}
+        <div className="no-scrollbar mt-4 overflow-x-auto pb-0.5">
+          <div
+            role="tablist"
+            aria-label={t('Các công cụ tính toán hóa học', 'Chemistry calculator tools')}
+            className="glass-rail"
+          >
+            {TABS.map((tabItem) => {
+              const Icon = tabItem.icon;
+              const active = tab === tabItem.id;
+              return (
+                <button
+                  key={tabItem.id}
+                  role="tab"
+                  type="button"
+                  aria-selected={active}
+                  onClick={() => setTab(tabItem.id)}
+                  className={`glass-rail-item h-8 px-3 text-xs ${
+                    active ? 'glass-rail-item--active' : ''
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  {isEn ? tabItem.labelEn : tabItem.labelVi}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 

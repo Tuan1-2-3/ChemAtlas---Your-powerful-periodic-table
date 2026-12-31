@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Atom,
   BookOpen,
+  Calculator,
   Check,
   Clock,
   Copy,
@@ -13,6 +14,7 @@ import {
   Search,
   ShieldAlert,
   Sparkles,
+  Star,
   Trash2,
   X,
 } from 'lucide-react';
@@ -21,27 +23,38 @@ import {
   CompoundLookupError,
   fetchCompoundAiSummary,
   fetchPubChemAutocomplete,
+  fetchPubChemCidPreview,
   getCachedAiSummary,
   lookupCompound,
+  parseDirectCidQuery,
+  type CompoundCidPreview,
 } from '../utils/compoundApi';
 import {
   COMPOUND_PRESETS,
+  favoriteToOfflineRecord,
   formatFormulaSubscripts,
+  isCompoundFavorited,
+  loadCompoundFavorites,
   loadCompoundHistory,
   localizePhysicalPhrase,
   mergeCompoundHistory,
+  saveCompoundFavorites,
   saveCompoundHistory,
+  toggleCompoundFavorite,
   type CompoundAiSummary,
+  type CompoundFavoriteItem,
   type CompoundHistoryItem,
   type CompoundRecord,
 } from '../utils/compoundHelpers';
-import { API_BASE_CHANGE_EVENT, getSavedApiBaseUrl, isCapacitorNative } from '../utils/platform';
-import { AiServerConnectBox } from './AiServerConnectBox';
 import { AutoCroppedStructureImg } from './AutoCroppedStructureImg';
 import { Molecule3DCanvas } from './Molecule3DCanvas';
 
 interface CompoundsViewProps {
   appearanceControl?: React.ReactNode;
+  initialCompoundRequest?: { query: string; cid?: number; nonce: number } | null;
+  onCalculateFormula?: (formula: string) => void;
+  onOverlayOpenChange?: (open: boolean) => void;
+  closeOverlaySignal?: number;
 }
 
 type StructureTab = '2d' | '3d';
@@ -49,7 +62,7 @@ type AiStatus = 'idle' | 'loading' | 'ready' | 'unavailable';
 
 function CompoundSkeleton() {
   return (
-    <div aria-busy="true" className="glass-panel animate-pulse rounded-3xl p-5 sm:p-7">
+    <div aria-busy="true" className="glass-panel animate-pulse rounded-2xl p-5 sm:p-7">
       <div className="h-8 w-64 max-w-full rounded-lg bg-slate-900/10 dark:bg-white/10" />
       <div className="mt-2.5 h-4 w-80 max-w-full rounded-lg bg-slate-900/6 dark:bg-white/6" />
       <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
@@ -81,7 +94,7 @@ function MetricTile({
   mono?: boolean;
 }) {
   return (
-    <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-tonal)] px-4 py-3.5">
+    <div className="glass-well min-w-0 rounded-2xl px-4 py-3.5">
       <div className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400">{label}</div>
       <div
         className={`mt-1 text-[16px] leading-snug font-semibold text-slate-950 break-words sm:text-[18px] dark:text-white ${
@@ -99,35 +112,60 @@ function MetricTile({
   );
 }
 
-export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
+export function CompoundsView({
+  appearanceControl,
+  initialCompoundRequest,
+  onCalculateFormula,
+  onOverlayOpenChange,
+  closeOverlaySignal,
+}: CompoundsViewProps) {
   const { lang, isEn, t } = useI18n();
   const [queryInput, setQueryInput] = useState<string>('');
   const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [cidPreview, setCidPreview] = useState<CompoundCidPreview | null>(null);
   const [suggestOpen, setSuggestOpen] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastSubmittedQuery, setLastSubmittedQuery] = useState<string>('');
   const [record, setRecord] = useState<CompoundRecord | null>(null);
+  const [isOfflineSnapshot, setIsOfflineSnapshot] = useState<boolean>(false);
   const [structureTab, setStructureTab] = useState<StructureTab>('2d');
   const [img2dFailed, setImg2dFailed] = useState<boolean>(false);
   const [img3dFailed, setImg3dFailed] = useState<boolean>(false);
   const [zoomOpen, setZoomOpen] = useState<boolean>(false);
+  const [fullscreen3dOpen, setFullscreen3dOpen] = useState<boolean>(false);
   const [copiedKey, setCopiedKey] = useState<'formula' | 'smiles' | null>(null);
 
   const [aiStatus, setAiStatus] = useState<AiStatus>('idle');
   const [aiSummary, setAiSummary] = useState<CompoundAiSummary | null>(null);
   const [aiNote, setAiNote] = useState<string | null>(null);
-  const [aiNeedsServer, setAiNeedsServer] = useState<boolean>(false);
-  const [aiRetryNonce, setAiRetryNonce] = useState<number>(0);
-  const [hasSavedServer, setHasSavedServer] = useState<boolean>(() => Boolean(getSavedApiBaseUrl()));
-  const isNativeShell = isCapacitorNative();
 
   const [history, setHistory] = useState<CompoundHistoryItem[]>(() => loadCompoundHistory());
+  const [favorites, setFavorites] = useState<CompoundFavoriteItem[]>(() => loadCompoundFavorites());
 
   const lookupAbortRef = useRef<AbortController | null>(null);
   const aiAbortRef = useRef<AbortController | null>(null);
   const searchWrapRef = useRef<HTMLDivElement | null>(null);
   const copyTimerRef = useRef<number | null>(null);
+  const lastAppliedNonceRef = useRef<number>(0);
+
+  // Sync modal overlay status up to App shell for Android/Browser Back stack
+  const anyOverlayOpen = zoomOpen || fullscreen3dOpen;
+  useEffect(() => {
+    onOverlayOpenChange?.(anyOverlayOpen);
+  }, [anyOverlayOpen, onOverlayOpenChange]);
+
+  useEffect(() => {
+    return () => {
+      onOverlayOpenChange?.(false);
+    };
+  }, [onOverlayOpenChange]);
+
+  useEffect(() => {
+    if (!closeOverlaySignal) return;
+    setZoomOpen(false);
+    setFullscreen3dOpen(false);
+  }, [closeOverlaySignal]);
 
   // Close autocomplete when clicking outside
   useEffect(() => {
@@ -140,19 +178,49 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
 
-  // Close 2D zoom modal on Escape
+  // Close 2D / 3D modals on Escape
   useEffect(() => {
-    if (!zoomOpen) return;
+    if (!zoomOpen && !fullscreen3dOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setZoomOpen(false);
+      if (e.key === 'Escape') {
+        setZoomOpen(false);
+        setFullscreen3dOpen(false);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [zoomOpen]);
+  }, [zoomOpen, fullscreen3dOpen]);
 
-  // Debounced PubChem autocomplete
+  // Debounced PubChem autocomplete (or direct CID preview for numeric/CID queries)
+  const parsedInputCid = parseDirectCidQuery(queryInput);
   useEffect(() => {
     const trimmed = queryInput.trim();
+    if (!suggestOpen || trimmed.length < 1) {
+      setSuggestions([]);
+      setCidPreview(null);
+      return;
+    }
+    const directCid = parseDirectCidQuery(trimmed);
+    if (directCid !== null) {
+      setSuggestions([]);
+      const controller = new AbortController();
+      const timer = setTimeout(async () => {
+        try {
+          const preview = await fetchPubChemCidPreview(directCid, controller.signal);
+          if (!controller.signal.aborted) {
+            setCidPreview(preview);
+          }
+        } catch {
+          // Ignore aborted preview requests
+        }
+      }, 220);
+      return () => {
+        clearTimeout(timer);
+        controller.abort();
+      };
+    }
+
+    setCidPreview(null);
     if (trimmed.length < 2) {
       setSuggestions([]);
       return;
@@ -172,25 +240,14 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [queryInput]);
+  }, [queryInput, suggestOpen]);
 
-  // Re-trigger AI summary fetch whenever runtime AI server URL is connected/cleared
-  useEffect(() => {
-    const onApiBaseChange = () => {
-      setHasSavedServer(Boolean(getSavedApiBaseUrl()));
-      setAiRetryNonce((n) => n + 1);
-    };
-    window.addEventListener(API_BASE_CHANGE_EVENT, onApiBaseChange);
-    return () => window.removeEventListener(API_BASE_CHANGE_EVENT, onApiBaseChange);
-  }, []);
-
-  // Fetch / update AI summary dynamically whenever record, VI/EN language, or server config changes
+  // Fetch / update AI summary dynamically whenever record or VI/EN language changes
   useEffect(() => {
     if (!record) {
       setAiStatus('idle');
       setAiSummary(null);
       setAiNote(null);
-      setAiNeedsServer(false);
       return;
     }
 
@@ -199,7 +256,6 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
       setAiSummary(cached);
       setAiStatus('ready');
       setAiNote(null);
-      setAiNeedsServer(false);
       return;
     }
 
@@ -208,7 +264,6 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
     aiAbortRef.current = controller;
     setAiSummary(null);
     setAiNote(null);
-    setAiNeedsServer(false);
     setAiStatus('loading');
 
     fetchCompoundAiSummary(record, lang, controller.signal)
@@ -218,12 +273,10 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
           setAiSummary(res.summary);
           setAiStatus('ready');
           setAiNote(null);
-          setAiNeedsServer(false);
         } else {
           setAiSummary(null);
           setAiStatus('unavailable');
           setAiNote(res.errorMessage ?? null);
-          setAiNeedsServer(Boolean(res.needsServerConfig));
         }
       })
       .catch(() => {
@@ -231,7 +284,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
       });
 
     return () => controller.abort();
-  }, [record, lang, aiRetryNonce]);
+  }, [record, lang]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -243,17 +296,21 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
   }, []);
 
   const runSearch = useCallback(
-    async (rawTerm: string) => {
+    async (rawTerm: string, options?: { backgroundRefresh?: boolean }) => {
       const term = rawTerm.trim();
       if (!term) return;
-      setSuggestOpen(false);
-      setQueryInput(term);
-      setLastSubmittedQuery(term);
-      setErrorMsg(null);
-      setLoading(true);
-      setImg2dFailed(false);
-      setImg3dFailed(false);
-      setStructureTab('2d');
+      const isBg = Boolean(options?.backgroundRefresh);
+      if (!isBg) {
+        setSuggestOpen(false);
+        setQueryInput(term);
+        setLastSubmittedQuery(term);
+        setErrorMsg(null);
+        setLoading(true);
+        setIsOfflineSnapshot(false);
+        setImg2dFailed(false);
+        setImg3dFailed(false);
+        setStructureTab('2d');
+      }
 
       lookupAbortRef.current?.abort();
       const controller = new AbortController();
@@ -263,6 +320,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
         const result = await lookupCompound(term, lang, controller.signal);
         if (controller.signal.aborted) return;
         setRecord(result);
+        setIsOfflineSnapshot(false);
         setHistory((prev) => {
           const next = mergeCompoundHistory(prev, {
             cid: result.cid,
@@ -275,22 +333,81 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
         });
       } catch (err) {
         if (controller.signal.aborted) return;
-        setRecord(null);
-        if (err instanceof CompoundLookupError) {
-          setErrorMsg(err.message);
-        } else {
-          setErrorMsg(
-            lang === 'en'
-              ? 'Something went wrong while looking up this compound. Please try again.'
-              : 'Đã xảy ra lỗi khi tra cứu hợp chất. Vui lòng thử lại.',
-          );
+        if (!isBg) {
+          setRecord(null);
+          if (err instanceof CompoundLookupError) {
+            setErrorMsg(err.message);
+          } else {
+            setErrorMsg(
+              lang === 'en'
+                ? 'Something went wrong while looking up this compound. Please try again.'
+                : 'Đã xảy ra lỗi khi tra cứu hợp chất. Vui lòng thử lại.',
+            );
+          }
         }
       } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted && !isBg) setLoading(false);
       }
     },
     [lang],
   );
+
+  const openSavedFavorite = useCallback(
+    (fav: CompoundFavoriteItem) => {
+      setSuggestOpen(false);
+      setQueryInput(fav.title);
+      setLastSubmittedQuery(fav.query || fav.title);
+      setErrorMsg(null);
+      setLoading(false);
+      setImg2dFailed(false);
+      setImg3dFailed(false);
+      setStructureTab('2d');
+      setRecord(favoriteToOfflineRecord(fav));
+      setIsOfflineSnapshot(true);
+
+      // Silently refresh full PubChem + 3D data when online
+      if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+        void runSearch(`CID ${fav.cid}`, { backgroundRefresh: true });
+      }
+    },
+    [runSearch],
+  );
+
+  // Trigger compound lookup when navigated from Quick Search or Guide
+  useEffect(() => {
+    if (!initialCompoundRequest) return;
+    if (initialCompoundRequest.nonce === lastAppliedNonceRef.current) return;
+    lastAppliedNonceRef.current = initialCompoundRequest.nonce;
+
+    if (initialCompoundRequest.cid) {
+      const matchedFav = favorites.find((f) => f.cid === initialCompoundRequest.cid);
+      if (matchedFav) {
+        openSavedFavorite(matchedFav);
+        return;
+      }
+      void runSearch(`CID ${initialCompoundRequest.cid}`);
+      return;
+    }
+    void runSearch(initialCompoundRequest.query);
+  }, [initialCompoundRequest, favorites, openSavedFavorite, runSearch]);
+
+  const handleToggleFavorite = () => {
+    if (!record) return;
+    const displayName = aiSummary && aiSummary.lang === lang ? aiSummary.displayName : undefined;
+    setFavorites((prev) => {
+      const { items } = toggleCompoundFavorite(prev, record, displayName);
+      saveCompoundFavorites(items);
+      return items;
+    });
+  };
+
+  const handleRemoveFavorite = (cid: number) => {
+    setFavorites((prev) => {
+      const next = prev.filter((item) => item.cid !== cid);
+      saveCompoundFavorites(next);
+      return next;
+    });
+  };
 
   const handleCopy = async (key: 'formula' | 'smiles', value: string) => {
     try {
@@ -329,11 +446,12 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
   const activeAi = aiSummary && aiSummary.lang === lang ? aiSummary : null;
   const formattedFormula = record ? formatFormulaSubscripts(record.molecularFormula) : '';
   const notAvailable = t('Chưa có dữ liệu', 'N/A');
+  const isFavorited = record ? isCompoundFavorited(favorites, record.cid) : false;
 
   return (
     <div className="space-y-4">
       {/* Search Header Card */}
-      <section className="glass-panel relative z-20 rounded-3xl p-4 sm:p-6">
+      <section className="glass-panel relative z-20 rounded-2xl p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="font-display text-xl font-bold tracking-tight text-slate-950 text-balance sm:text-2xl dark:text-white">
@@ -341,8 +459,8 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
             </h1>
             <p className="mt-1 text-[13px] text-slate-600 sm:text-sm dark:text-slate-300">
               {t(
-                'Nhập tên chất (Anh/Việt), công thức hoặc số CAS để xem cấu trúc 2D/3D, thông số, ứng dụng và an toàn.',
-                'Enter any compound name, formula, or CAS number for 2D/3D structures, properties, uses, and safety.',
+                'Nhập tên chất (Anh/Việt), công thức, CID hoặc số CAS để xem cấu trúc 2D/3D, thông số, ứng dụng và an toàn.',
+                'Enter any compound name, formula, CID, or CAS number for 2D/3D structures, properties, uses, and safety.',
               )}
             </p>
           </div>
@@ -378,8 +496,8 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                 setSuggestOpen(true);
               }}
               placeholder={t(
-                'VD: aspirin, H₂SO₄, glucose...',
-                'e.g. aspirin, H₂SO₄, glucose...',
+                'VD: aspirin, H₂SO₄, glucose, CID 2244...',
+                'e.g. aspirin, H₂SO₄, glucose, CID 2244...',
               )}
               aria-label={t('Tên chất, công thức hoặc số CAS', 'Compound name, formula, or CAS number')}
               className="h-11 w-full appearance-none rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-stage)] pr-10 pl-10 text-sm text-slate-950 outline-none transition-[border-color,box-shadow] placeholder:text-slate-400 focus:border-[var(--accent-primary)] focus:ring-2 focus:ring-[var(--accent-ring)] focus:outline-none focus-visible:outline-none dark:text-white dark:placeholder:text-slate-500"
@@ -390,6 +508,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                 onClick={() => {
                   setQueryInput('');
                   setSuggestions([]);
+                  setCidPreview(null);
                 }}
                 aria-label={t('Xóa từ khóa', 'Clear query')}
                 className="absolute top-1/2 right-2.5 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-slate-400 hover:bg-slate-900/8 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-slate-200"
@@ -398,24 +517,53 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
               </button>
             )}
 
-            {suggestOpen && suggestions.length > 0 && (
+            {suggestOpen && (parsedInputCid !== null || suggestions.length > 0) && (
               <ul
                 role="listbox"
                 aria-label={t('Gợi ý hợp chất từ PubChem', 'PubChem compound suggestions')}
                 className="absolute top-full right-0 left-0 z-50 mt-1.5 max-h-72 overflow-y-auto rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-glass-strong)] py-1.5 shadow-xl"
               >
-                {suggestions.map((item) => (
-                  <li key={item}>
+                {parsedInputCid !== null ? (
+                  <li>
                     <button
                       type="button"
-                      onClick={() => void runSearch(item)}
-                      className="flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-medium text-slate-800 transition-colors hover:bg-slate-100 active:bg-slate-200/70 dark:text-slate-100 dark:hover:bg-white/10"
+                      onClick={() => void runSearch(`CID ${parsedInputCid}`)}
+                      className="flex w-full cursor-pointer items-center justify-between gap-2.5 px-3.5 py-2.5 text-left text-sm font-medium text-slate-800 transition-colors hover:bg-slate-100 active:bg-slate-200/70 dark:text-slate-100 dark:hover:bg-white/10"
                     >
-                      <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                      <span className="truncate">{item}</span>
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <FlaskConical className="accent-text h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate font-semibold">
+                          {cidPreview && cidPreview.cid === parsedInputCid
+                            ? cidPreview.title
+                            : `PubChem CID ${parsedInputCid}`}
+                        </span>
+                        {cidPreview && cidPreview.cid === parsedInputCid && cidPreview.molecularFormula && (
+                          <span className="shrink-0 font-mono text-xs text-slate-500 dark:text-slate-400">
+                            {formatFormulaSubscripts(cidPreview.molecularFormula)}
+                          </span>
+                        )}
+                      </span>
+                      <span className="shrink-0 font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        {cidPreview && cidPreview.cid === parsedInputCid
+                          ? `CID ${parsedInputCid}`
+                          : t('Tra cứu trực tiếp', 'Direct lookup')}
+                      </span>
                     </button>
                   </li>
-                ))}
+                ) : (
+                  suggestions.map((item) => (
+                    <li key={item}>
+                      <button
+                        type="button"
+                        onClick={() => void runSearch(item)}
+                        className="flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-medium text-slate-800 transition-colors hover:bg-slate-100 active:bg-slate-200/70 dark:text-slate-100 dark:hover:bg-white/10"
+                      >
+                        <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                        <span className="truncate">{item}</span>
+                      </button>
+                    </li>
+                  ))
+                )}
               </ul>
             )}
           </div>
@@ -440,7 +588,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
               key={preset.query}
               type="button"
               onClick={() => void runSearch(preset.query)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-tonal)] px-2.5 py-1 font-medium text-slate-700 transition-colors hover:border-[var(--accent-border)] hover:text-slate-950 whitespace-nowrap shrink-0 dark:text-slate-200 dark:hover:text-white"
+              className="glass-control inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 font-medium text-slate-700 transition-colors hover:text-slate-950 whitespace-nowrap shrink-0 dark:text-slate-200 dark:hover:text-white"
             >
               <span>{isEn ? preset.labelEn : preset.labelVi}</span>
               <span className="font-mono text-[10.5px] text-slate-400 dark:text-slate-400">
@@ -456,7 +604,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
 
       {/* Error state */}
       {!loading && errorMsg && (
-        <div role="alert" className="glass-panel space-y-3 rounded-3xl p-5 sm:p-6">
+        <div role="alert" className="glass-panel space-y-3 rounded-2xl p-5 sm:p-6">
           <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
@@ -477,26 +625,25 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
               </button>
             )}
           </div>
-          {isNativeShell && !hasSavedServer && (
-            <AiServerConnectBox
-              compact
-              onConnected={() => {
-                if (lastSubmittedQuery) void runSearch(lastSubmittedQuery);
-              }}
-            />
-          )}
         </div>
       )}
 
       {/* Compound Knowledge Card */}
       {!loading && record && (
-        <article className="glass-panel rounded-3xl p-4 sm:p-7">
+        <article className="glass-panel overflow-x-clip rounded-2xl p-4 sm:p-7">
           {/* Card Header */}
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-900/8 pb-4 dark:border-white/10">
             <div className="min-w-0 flex-1">
-              <h2 className="font-display text-2xl font-bold tracking-tight text-slate-950 text-balance sm:text-3xl dark:text-white">
-                {activeAi?.displayName || record.title}
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-2xl font-bold tracking-tight text-slate-950 text-balance sm:text-3xl dark:text-white">
+                  {activeAi?.displayName || record.title}
+                </h2>
+                {isOfflineSnapshot && (
+                  <span className="glass-well rounded-md px-2 py-0.5 font-mono text-[10.5px] font-semibold text-slate-600 dark:text-slate-300">
+                    {t('Bản lưu offline', 'Saved offline')}
+                  </span>
+                )}
+              </div>
               <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 sm:text-[13px] dark:text-slate-300">
                 {record.iupacName && (
                   <>
@@ -515,11 +662,36 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
             </div>
 
             <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={isFavorited}
+                onClick={handleToggleFavorite}
+                className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  isFavorited
+                    ? 'border-amber-400/60 bg-amber-100/85 text-amber-900 dark:border-amber-400/45 dark:bg-amber-500/20 dark:text-amber-200'
+                    : 'glass-control text-slate-800 dark:text-slate-100'
+                }`}
+              >
+                <Star className={`h-3.5 w-3.5 ${isFavorited ? 'fill-amber-500 text-amber-500' : ''}`} />
+                <span>{isFavorited ? t('Đã lưu', 'Saved') : t('Lưu chất', 'Save')}</span>
+              </button>
+
+              {record.molecularFormula && onCalculateFormula && (
+                <button
+                  type="button"
+                  onClick={() => onCalculateFormula(record.molecularFormula)}
+                  className="accent-soft inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-opacity hover:opacity-90 whitespace-nowrap shrink-0"
+                >
+                  <Calculator className="h-3.5 w-3.5" />
+                  <span>{t('Tính M & %m', 'Calc M & %m')}</span>
+                </button>
+              )}
+
               {record.molecularFormula && (
                 <button
                   type="button"
                   onClick={() => void handleCopy('formula', formattedFormula)}
-                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-tonal)] px-3 text-xs font-semibold text-slate-800 transition-colors hover:border-[var(--accent-border)] whitespace-nowrap shrink-0 dark:text-slate-100"
+                  className="glass-control inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold text-slate-800 transition-colors whitespace-nowrap shrink-0 dark:text-slate-100"
                 >
                   {copiedKey === 'formula' ? (
                     <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -529,7 +701,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                   <span>
                     {copiedKey === 'formula'
                       ? t('Đã sao chép', 'Copied')
-                      : t('Sao chép công thức', 'Copy formula')}
+                      : t('Chép công thức', 'Copy formula')}
                   </span>
                 </button>
               )}
@@ -537,7 +709,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                 href={record.pubchemUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-tonal)] px-3 text-xs font-semibold text-slate-800 transition-colors hover:border-[var(--accent-border)] whitespace-nowrap shrink-0 dark:text-slate-100"
+                className="glass-control inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold text-slate-800 transition-colors whitespace-nowrap shrink-0 dark:text-slate-100"
               >
                 <span>PubChem</span>
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -547,7 +719,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                   href={primaryWiki.pageUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-tonal)] px-3 text-xs font-semibold text-slate-800 transition-colors hover:border-[var(--accent-border)] whitespace-nowrap shrink-0 dark:text-slate-100"
+                  className="glass-control inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold text-slate-800 transition-colors whitespace-nowrap shrink-0 dark:text-slate-100"
                 >
                   <span>Wikipedia ({primaryWiki.lang.toUpperCase()})</span>
                   <ExternalLink className="h-3.5 w-3.5" />
@@ -557,24 +729,22 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
           </div>
 
           {/* Two-Zone Hero Stage: Structure (left) + Metrics (right) */}
-          <div className="mt-5 grid items-stretch gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+          <div className="mt-5 grid grid-cols-1 items-stretch gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
             {/* Structure Stage (adapts cleanly to Light & Dark Mode while keeping CPK colors true) */}
-            <div className="flex flex-col rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-stage)] p-3.5 text-slate-900 shadow-xs dark:text-slate-100">
+            <div className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-stage)] p-3.5 text-slate-900 shadow-xs dark:text-slate-100">
               <div className="mb-2.5 flex items-center justify-between gap-2">
                 <div
                   role="tablist"
                   aria-label={t('Chế độ xem cấu trúc', 'Structure view mode')}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[var(--surface-stage-muted)] p-1"
+                  className="glass-rail"
                 >
                   <button
                     type="button"
                     role="tab"
                     aria-selected={structureTab === '2d'}
                     onClick={() => setStructureTab('2d')}
-                    className={`cursor-pointer rounded-md px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                      structureTab === '2d'
-                        ? 'bg-[var(--surface-stage)] text-slate-950 shadow-xs dark:text-white'
-                        : 'text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white'
+                    className={`glass-rail-item h-7 px-3 text-xs ${
+                      structureTab === '2d' ? 'glass-rail-item--active' : ''
                     }`}
                   >
                     {t('Cấu trúc 2D', '2D Structure')}
@@ -584,10 +754,8 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                     role="tab"
                     aria-selected={structureTab === '3d'}
                     onClick={() => setStructureTab('3d')}
-                    className={`cursor-pointer rounded-md px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                      structureTab === '3d'
-                        ? 'bg-[var(--surface-stage)] text-slate-950 shadow-xs dark:text-white'
-                        : 'text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white'
+                    className={`glass-rail-item h-7 px-3 text-xs ${
+                      structureTab === '3d' ? 'glass-rail-item--active' : ''
                     }`}
                   >
                     {t('Mô hình 3D', '3D Model')}
@@ -621,7 +789,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                     <button
                       type="button"
                       onClick={() => setZoomOpen(true)}
-                      className="flex min-h-[190px] w-full cursor-zoom-in items-center justify-center rounded-xl bg-transparent p-3 sm:min-h-[250px] sm:p-4"
+                      className="flex min-h-[190px] w-full cursor-zoom-in items-center justify-center overflow-hidden rounded-xl bg-transparent p-3 sm:min-h-[250px] sm:p-4"
                     >
                       <AutoCroppedStructureImg
                         src={record.image2dUrl}
@@ -635,7 +803,11 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                     </button>
                   )
                 ) : record.molecule3d ? (
-                  <Molecule3DCanvas data={record.molecule3d} compoundTitle={record.title} />
+                  <Molecule3DCanvas
+                    data={record.molecule3d}
+                    compoundTitle={record.title}
+                    onOpenFullscreen={() => setFullscreen3dOpen(true)}
+                  />
                 ) : !img3dFailed ? (
                   <div className="flex min-h-[260px] w-full items-center justify-center rounded-xl bg-[var(--surface-stage)] p-2 sm:min-h-[300px]">
                     <img
@@ -664,7 +836,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
             </div>
 
             {/* Key Properties Grid */}
-            <div className="flex flex-col justify-between gap-3">
+            <div className="flex min-w-0 flex-col justify-between gap-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <MetricTile
                   label={t('Công thức phân tử', 'Molecular formula')}
@@ -697,10 +869,10 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
               </div>
 
               {/* SMILES + extra physicochemical strip */}
-              <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-tonal)] px-4 py-3">
+              <div className="glass-well min-w-0 rounded-2xl px-4 py-3">
                 {record.smiles && (
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
+                  <div className="flex min-w-0 items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
                       <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                         SMILES
                       </span>
@@ -839,10 +1011,6 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                       {aiNote}
                     </p>
                   )}
-
-                  {isNativeShell && (aiNeedsServer || aiStatus === 'unavailable' || hasSavedServer) && (
-                    <AiServerConnectBox compact />
-                  )}
                 </div>
               )}
             </section>
@@ -955,9 +1123,9 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
         </article>
       )}
 
-      {/* Zero-state & Recent History */}
+      {/* Zero-state */}
       {!loading && !record && !errorMsg && (
-        <section className="glass-panel rounded-3xl p-5 sm:p-7">
+        <section className="glass-panel rounded-2xl p-5 sm:p-7">
           <div className="flex flex-col items-center py-4 text-center sm:py-6">
             <FlaskConical className="accent-text h-10 w-10" />
             <h2 className="mt-3 font-display text-lg font-bold text-slate-950 sm:text-xl dark:text-white">
@@ -965,17 +1133,68 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
             </h2>
             <p className="mt-1.5 max-w-lg text-sm text-slate-600 dark:text-slate-300">
               {t(
-                'Chọn một ví dụ ở trên hoặc nhập tên bất kỳ như ethyl cyanoacetate, caffeine, H₂SO₄ để xem công thức cấu tạo 2D, xoay mô hình 3D và đọc tóm tắt đặc điểm.',
-                'Pick an example above or type any compound name such as ethyl cyanoacetate, caffeine, or H₂SO₄ to view its 2D structure, rotatable 3D model, and summary.',
+                'Chọn một ví dụ ở trên hoặc nhập tên bất kỳ như ethyl cyanoacetate, caffeine, H₂SO₄ để xem công thức cấu tạo 2D, xoay mô hình 3D và lưu vào thư viện offline trên máy.',
+                'Pick an example above or type any compound name such as ethyl cyanoacetate, caffeine, or H₂SO₄ to inspect its 2D structure, rotatable 3D model, and save locally offline.',
               )}
             </p>
           </div>
         </section>
       )}
 
+      {/* Saved Offline Favorites Shelf */}
+      {favorites.length > 0 && (
+        <section className="glass-panel rounded-2xl p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+              <Star className="h-4 w-4 fill-amber-500 text-amber-500" />
+              <span>
+                {t('Đã lưu (Yêu thích)', 'Saved favorites')}
+              </span>
+              <span className="font-mono text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                ({favorites.length})
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              {t('Lưu cục bộ · Xem lại cả khi offline', 'Saved locally · Available offline')}
+            </span>
+          </div>
+
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {favorites.map((fav) => (
+              <div
+                key={fav.cid}
+                className="glass-well flex items-center justify-between gap-2 rounded-xl px-3 py-2 transition-colors hover:border-[var(--accent-border)]"
+              >
+                <button
+                  type="button"
+                  onClick={() => openSavedFavorite(fav)}
+                  className="min-w-0 flex-1 cursor-pointer text-left"
+                >
+                  <div className="truncate text-[13px] font-semibold text-slate-900 dark:text-white">
+                    {fav.title}
+                  </div>
+                  <div className="font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
+                    {formatFormulaSubscripts(fav.molecularFormula)}
+                    {fav.molecularWeight ? ` · ${fav.molecularWeight} g/mol` : ` · CID ${fav.cid}`}
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveFavorite(fav.cid)}
+                  aria-label={t(`Bỏ lưu ${fav.title}`, `Remove ${fav.title} from favorites`)}
+                  className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-amber-500 hover:bg-slate-900/8 dark:hover:bg-white/10"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Recent history list (always accessible when non-empty) */}
       {history.length > 0 && (
-        <section className="glass-panel rounded-3xl p-4 sm:p-5">
+        <section className="glass-panel rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
               <Clock className="h-4 w-4 text-slate-400" />
@@ -995,7 +1214,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
             {history.map((item) => (
               <div
                 key={item.cid}
-                className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-tonal)] px-3 py-2 transition-colors hover:border-[var(--accent-border)]"
+                className="glass-well flex items-center justify-between gap-2 rounded-xl px-3 py-2 transition-colors hover:border-[var(--accent-border)]"
               >
                 <button
                   type="button"
@@ -1034,7 +1253,7 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="safe-modal-card flex w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-[var(--border-hairline)] bg-[var(--surface-stage)] shadow-2xl"
+            className="safe-modal-card flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-stage)] shadow-2xl"
           >
             <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
               <div className="min-w-0">
@@ -1058,6 +1277,44 @@ export function CompoundsView({ appearanceControl }: CompoundsViewProps) {
                 alt={t(`Công thức cấu tạo 2D của ${record.title}`, `2D skeletal structure of ${record.title}`)}
                 className="max-h-[65vh] w-full max-w-[94%] object-contain brightness-[1.04] contrast-[1.04] mix-blend-multiply dark:brightness-100 dark:contrast-100 dark:invert dark:hue-rotate-180 dark:mix-blend-lighten"
               />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Fullscreen 3D Molecular Viewer Modal */}
+      {fullscreen3dOpen && record?.molecule3d && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t(`Mô hình 3D toàn màn hình của ${record.title}`, `Fullscreen 3D model of ${record.title}`)}
+          onClick={() => setFullscreen3dOpen(false)}
+          className="safe-modal-pad fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="safe-modal-card flex w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-stage)] shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
+              <div className="min-w-0">
+                <h3 className="truncate font-display text-base font-bold text-slate-950 dark:text-white">
+                  {activeAi?.displayName || record.title} · 3D
+                </h3>
+                <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                  {formattedFormula} · CID {record.cid}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFullscreen3dOpen(false)}
+                aria-label={t('Đóng mô hình 3D toàn màn hình', 'Close fullscreen 3D model')}
+                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-stage-muted)] text-slate-700 hover:brightness-95 dark:text-slate-200 dark:hover:brightness-110"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 p-4 sm:p-5">
+              <Molecule3DCanvas data={record.molecule3d} compoundTitle={record.title} fullscreen />
             </div>
           </div>
         </div>

@@ -12,6 +12,11 @@ import {
   runWithModelFallback,
   type SupportedThinkingLevel,
 } from './server/aiFallback.ts';
+import {
+  extractJsonArray,
+  extractJsonObject,
+  resolveClientRateLimitKey,
+} from './server/serverHelpers.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -388,8 +393,7 @@ function createRateLimiter(options: { windowMs: number; max: number; label: stri
   cleanupTimer.unref?.();
 
   return (req: Request, res: Response, next: NextFunction) => {
-    const forwarded = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim();
-    const clientKey = forwarded || req.ip || req.socket.remoteAddress || 'unknown';
+    const clientKey = resolveClientRateLimitKey(req);
     const now = Date.now();
     const cutoff = now - options.windowMs;
     const prev = buckets.get(clientKey) ?? [];
@@ -424,22 +428,6 @@ const MIME_TYPES: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
-
-function extractJsonArray(rawText: string): unknown {
-  const trimmed = rawText.trim();
-  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
-  const candidate = fenced ? fenced[1].trim() : trimmed;
-  try {
-    return JSON.parse(candidate);
-  } catch {
-    const start = candidate.indexOf('[');
-    const end = candidate.lastIndexOf(']');
-    if (start !== -1 && end > start) {
-      return JSON.parse(candidate.slice(start, end + 1));
-    }
-    throw new Error('AI response is not valid JSON.');
-  }
-}
 
 async function createApp() {
   const app = express();
@@ -756,22 +744,6 @@ async function createApp() {
         'storageNote',
       ],
     };
-  }
-
-  function extractJsonObject(rawText: string): unknown {
-    const trimmed = rawText.trim();
-    const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
-    const candidate = fenced ? fenced[1].trim() : trimmed;
-    try {
-      return JSON.parse(candidate);
-    } catch {
-      const start = candidate.indexOf('{');
-      const end = candidate.lastIndexOf('}');
-      if (start !== -1 && end > start) {
-        return JSON.parse(candidate.slice(start, end + 1));
-      }
-      throw new Error('AI response is not valid JSON object.');
-    }
   }
 
   function sanitizeStringList(val: unknown, maxItems: number, maxLen: number): string[] {

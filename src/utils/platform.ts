@@ -7,9 +7,9 @@ import {
 } from './dynamicTheme';
 
 export const DYNAMIC_PALETTE_CACHE_KEY = 'pt-dynamic-palette-cache';
+export const DYNAMIC_TOKENS_CACHE_KEY = 'pt-dynamic-tokens-v1';
 export const NATIVE_PALETTE_CHANGE_EVENT = 'chematlas:native-palette-change';
-export const API_BASE_URL_STORAGE_KEY = 'pt-api-base-url';
-export const API_BASE_CHANGE_EVENT = 'chematlas:api-base-change';
+export const DEFAULT_NATIVE_API_BASE_URL = 'https://chematlas.ai.studio';
 
 export interface MediaQueryListLike {
   matches: boolean;
@@ -40,6 +40,7 @@ export interface PlatformWindowLike {
   };
   AndroidSystemUI?: {
     setStatusBarStyle?: (isDark: boolean) => void;
+    setWindowBackgroundColor?: (hexColor: string, isDark: boolean) => void;
     getSafeAreaTopDp?: () => number;
     getSafeAreaBottomDp?: () => number;
     isMaterialYouSupported?: () => boolean;
@@ -94,54 +95,13 @@ export function normalizeApiBaseUrl(raw?: string | null): string {
   }
 }
 
-export function getSavedApiBaseUrl(
-  win: PlatformWindowLike | null | undefined = getDefaultWindow(),
-): string {
-  if (!win) return '';
-  try {
-    const raw = win.localStorage?.getItem?.(API_BASE_URL_STORAGE_KEY);
-    return normalizeApiBaseUrl(raw);
-  } catch {
-    return '';
-  }
-}
-
 export function getEffectiveApiBaseUrl(
   win: PlatformWindowLike | null | undefined = getDefaultWindow(),
   apiBaseUrl?: string | null,
 ): string {
-  return getSavedApiBaseUrl(win) || normalizeApiBaseUrl(apiBaseUrl);
-}
-
-export function setSavedApiBaseUrl(
-  rawUrl: string,
-  win: PlatformWindowLike | null | undefined = getDefaultWindow(),
-): string {
-  const normalized = normalizeApiBaseUrl(rawUrl);
-  if (!normalized || !win) return '';
-  try {
-    win.localStorage?.setItem?.(API_BASE_URL_STORAGE_KEY, normalized);
-  } catch {
-    // Ignore storage errors
-  }
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(API_BASE_CHANGE_EVENT));
-  }
-  return normalized;
-}
-
-export function clearSavedApiBaseUrl(
-  win: PlatformWindowLike | null | undefined = getDefaultWindow(),
-): void {
-  if (!win) return;
-  try {
-    win.localStorage?.removeItem?.(API_BASE_URL_STORAGE_KEY);
-  } catch {
-    // Ignore storage errors
-  }
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(API_BASE_CHANGE_EVENT));
-  }
+  const configured = normalizeApiBaseUrl(apiBaseUrl);
+  if (configured) return configured;
+  return isCapacitorNative(win) ? DEFAULT_NATIVE_API_BASE_URL : '';
 }
 
 export function buildApiUrl(path: string, apiBaseUrl?: string | null): string {
@@ -201,6 +161,21 @@ export function syncNativeStatusBarStyle(
   return true;
 }
 
+export function syncNativeWindowSurface(
+  canvasHex: string,
+  isDark: boolean,
+  win: PlatformWindowLike | null | undefined = getDefaultWindow(),
+): boolean {
+  if (!win || typeof win.AndroidSystemUI?.setWindowBackgroundColor !== 'function') {
+    return false;
+  }
+  if (!/^#[0-9a-f]{6}$/i.test(canvasHex)) {
+    return false;
+  }
+  win.AndroidSystemUI.setWindowBackgroundColor(canvasHex, isDark);
+  return true;
+}
+
 export function getNativeSafeAreaInsets(
   win: PlatformWindowLike | null | undefined = getDefaultWindow(),
 ): { topDp: number; bottomDp: number } | null {
@@ -232,15 +207,28 @@ export function getNativeDynamicThemeBundle(
     const payload = parseNativeMaterialYouPayload(rawJson);
     if (!payload) return null;
 
+    const bundle = deriveDynamicThemeBundle(payload);
+
     if (typeof rawJson === 'string' && rawJson.trim()) {
       try {
         win.localStorage?.setItem?.(DYNAMIC_PALETTE_CACHE_KEY, rawJson);
+        win.localStorage?.setItem?.(
+          DYNAMIC_TOKENS_CACHE_KEY,
+          JSON.stringify({
+            raw: rawJson,
+            canvasLight: bundle.canvasLight,
+            canvasDark: bundle.canvasDark,
+            swatchLight: bundle.meta.swatchLight,
+            lightTokens: bundle.lightTokens,
+            darkTokens: bundle.darkTokens,
+          }),
+        );
       } catch {
         // Ignore storage errors
       }
     }
 
-    return deriveDynamicThemeBundle(payload);
+    return bundle;
   } catch {
     return null;
   }

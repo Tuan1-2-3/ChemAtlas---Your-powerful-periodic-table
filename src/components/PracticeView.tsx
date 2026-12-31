@@ -31,13 +31,10 @@ import {
   updateMistakeZs,
 } from '../utils/practiceReview';
 import {
-  API_BASE_CHANGE_EVENT,
   buildApiUrl,
   canUseAiQuizEndpoint,
   getEffectiveApiBaseUrl,
-  isCapacitorNative,
 } from '../utils/platform';
-import { AiServerConnectBox } from './AiServerConnectBox';
 import { FlashcardPanel } from './practice/FlashcardPanel';
 import { QuizReviewPanel } from './practice/QuizReviewPanel';
 import {
@@ -69,7 +66,6 @@ interface PracticeViewProps {
 
 export function PracticeView({ onOpenElement, appearanceControl }: PracticeViewProps) {
   const { lang, isEn, t } = useI18n();
-  const isNativeShell = isCapacitorNative();
   const [tab, setTab] = useState<PracticeTab>('quiz');
 
   // Quiz setup
@@ -125,12 +121,6 @@ export function PracticeView({ onOpenElement, appearanceControl }: PracticeViewP
     if (safeCardScope !== cardScope) setCardScope(safeCardScope);
   }, [scope, cardScope, stats.mistakeZs]);
 
-  useEffect(() => {
-    const onApiBaseChange = () => setAiError(null);
-    window.addEventListener(API_BASE_CHANGE_EVENT, onApiBaseChange);
-    return () => window.removeEventListener(API_BASE_CHANGE_EVENT, onApiBaseChange);
-  }, []);
-
   const startOfflineQuiz = useCallback(
     (overrideTopic?: ExtendedQuizTopic, overrideScope?: QuizScope) => {
       const targetTopic = overrideTopic ?? topic;
@@ -176,8 +166,8 @@ export function PracticeView({ onOpenElement, appearanceControl }: PracticeViewP
     if (!canUseAiQuizEndpoint(undefined, apiBaseUrl)) {
       setAiError(
         isEn
-          ? 'This offline Android app does not have an AI server URL configured yet. Connect your ChemAtlas web URL below or switch to Basic (offline) mode.'
-          : 'Bản app Android offline này chưa gắn URL máy chủ AI. Bạn hãy dán URL web ChemAtlas ngay bên dưới để bật AI, hoặc chuyển sang chế độ Cơ bản (offline).',
+          ? 'Could not reach the ChemAtlas AI server right now. Check your internet connection or switch to Basic (offline) mode.'
+          : 'Không kết nối được tới máy chủ AI ChemAtlas lúc này. Bạn hãy kiểm tra mạng hoặc chuyển sang chế độ Cơ bản (offline).',
       );
       return;
     }
@@ -731,11 +721,6 @@ export function PracticeView({ onOpenElement, appearanceControl }: PracticeViewP
                         {t('Chuyển sang bộ câu hỏi offline', 'Switch to offline quiz')}
                       </button>
                     </div>
-                    {isNativeShell && (
-                      <div className="mt-3">
-                        <AiServerConnectBox compact onConnected={() => void startAiQuiz()} />
-                      </div>
-                    )}
                   </div>
                 </div>
               </div>

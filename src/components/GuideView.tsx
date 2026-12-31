@@ -2,6 +2,7 @@ import {
   ArrowRight,
   BookOpen,
   Flame,
+  FlaskConical,
   GitCompareArrows,
   Grid3X3,
   Keyboard,
@@ -25,6 +26,7 @@ interface GuideViewProps {
   onTryExceptions: () => void;
   onTryElement: (z: number) => void;
   onTryComparePair: (pair: [number, number]) => void;
+  onTryCompound: (query: string) => void;
   onTryBalancer: (equation: string) => void;
   onTrySolubility: (anion: string, cation: string) => void;
   appearanceControl?: React.ReactNode;
@@ -34,9 +36,10 @@ const STEP_NAV: ReadonlyArray<{ num: string; labelVi: string; labelEn: string; h
   { num: '01', labelVi: 'Nhiệt độ & Áp suất', labelEn: 'Temp & Pressure', href: '#step-01' },
   { num: '02', labelVi: 'Bohr & Ô lượng tử', labelEn: 'Bohr & Orbitals', href: '#step-02' },
   { num: '03', labelVi: 'Sổ tay & So sánh', labelEn: 'Handbook & Compare', href: '#step-03' },
-  { num: '04', labelVi: 'Cân bằng & Mol', labelEn: 'Balancer & Moles', href: '#step-04' },
-  { num: '05', labelVi: 'Phụ lục A–I', labelEn: 'Appendix A–I', href: '#step-05' },
-  { num: '06', labelVi: 'Máy tính & Luyện tập', labelEn: 'Calc & Practice', href: '#step-06' },
+  { num: '04', labelVi: 'Tra cứu chất 2D/3D', labelEn: 'Compounds 2D/3D', href: '#step-04' },
+  { num: '05', labelVi: 'Cân bằng & Mol', labelEn: 'Balancer & Moles', href: '#step-05' },
+  { num: '06', labelVi: 'Phụ lục & Bảng màu', labelEn: 'Appendix & Themes', href: '#step-06' },
+  { num: '07', labelVi: 'Máy tính & Luyện tập', labelEn: 'Calc & Practice', href: '#step-07' },
 ];
 
 const SYNTAX_EXAMPLES: ReadonlyArray<{ syntax: string; syntaxEn?: string; meaningVi: string; meaningEn: string; sample: string }> = [
@@ -66,6 +69,7 @@ export function GuideView({
   onTryExceptions,
   onTryElement,
   onTryComparePair,
+  onTryCompound,
   onTryBalancer,
   onTrySolubility,
   appearanceControl,
@@ -77,14 +81,14 @@ export function GuideView({
   return (
     <div className="space-y-4">
       {/* Intro Hero & Step Roadmap */}
-      <section className="glass-panel rounded-3xl p-5 sm:p-6">
+      <section className="glass-panel rounded-2xl p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-2xl">
             <div className="accent-text inline-flex items-center gap-1.5 text-xs font-bold tracking-wide uppercase">
               <BookOpen className="h-3.5 w-3.5" />
-              {t('Cẩm nang thực hành · 6 bước', 'Interactive Guide · 6 Steps')}
+              {t('Cẩm nang thực hành · 7 bước', 'Interactive Guide · 7 Steps')}
             </div>
-            <h1 className="mt-1.5 text-2xl font-bold text-slate-950 sm:text-[26px] dark:text-white">
+            <h1 className="mt-1.5 font-display text-2xl font-bold tracking-tight text-slate-950 sm:text-[26px] dark:text-white">
               {t('Làm quen nhanh qua ví dụ trực tiếp', 'Learn Quickly with Live Examples')}
             </h1>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-300">
@@ -248,14 +252,18 @@ export function GuideView({
               {isEn ? (
                 <>
                   Every tile, handbook row, and balanced equation symbol opens a detailed card with the <strong className="font-semibold text-slate-900 dark:text-white">K–Q electron shell model</strong>, an <strong className="font-semibold text-slate-900 dark:text-white">Orbitals</strong> tab (Hund/Pauli filling &amp; unpaired electron count), full configuration, and oxidation states.
-                  {!isTouch && (
+                  {isTouch ? (
+                    <> Swipe horizontally left/right inside the card to step cleanly through Z±1.</>
+                  ) : (
                     <> Press <kbd className="glass-tonal rounded px-1.5 py-0.5 font-mono text-[11px] font-bold">←</kbd> <kbd className="glass-tonal rounded px-1.5 py-0.5 font-mono text-[11px] font-bold">→</kbd> to step through all 118 elements.</>
                   )}
                 </>
               ) : (
                 <>
                   Mỗi ô trên bảng, dòng trong Sổ tay hay ký hiệu trong kết quả cân bằng đều mở được thẻ chi tiết kèm <strong className="font-semibold text-slate-900 dark:text-white">mô hình lớp electron K–Q</strong>, tab <strong className="font-semibold text-slate-900 dark:text-white">Ô lượng tử</strong> (quy tắc Hund/Pauli, đếm e⁻ độc thân), cấu hình đầy đủ và số oxi hóa.
-                  {!isTouch && (
+                  {isTouch ? (
+                    <> Trên điện thoại, bạn có thể vuốt ngang trái/phải ngay trong thẻ để chuyển nhanh nguyên tố Z±1.</>
+                  ) : (
                     <> Dùng phím mũi tên <kbd className="glass-tonal rounded px-1.5 py-0.5 font-mono text-[11px] font-bold">←</kbd> <kbd className="glass-tonal rounded px-1.5 py-0.5 font-mono text-[11px] font-bold">→</kbd> để duyệt liên tiếp 118 nguyên tố.</>
                   )}
                 </>
@@ -354,13 +362,79 @@ export function GuideView({
         </div>
       </section>
 
-      {/* STEP 04 — Equation Balancer with Auto-Subscripts */}
-      <section id="step-04" className="glass-panel scroll-mt-24 rounded-3xl p-5 sm:p-6">
+      {/* STEP 04 — Compound Lookup 2D/3D, Offline Favorites & AI Summary */}
+      <section id="step-04" className="glass-panel scroll-mt-24 rounded-2xl p-5 sm:p-6">
+        <div className="grid grid-cols-1 items-center gap-5 lg:grid-cols-12">
+          <div className="lg:col-span-7">
+            <div className="flex items-center gap-2.5">
+              <span className="accent-soft flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border font-mono text-xs font-extrabold tabular-nums">
+                04
+              </span>
+              <h2 className="text-lg font-bold text-slate-950 sm:text-xl dark:text-white">
+                {t('Tra cứu hợp chất 2D/3D, Lưu yêu thích & Tóm tắt AI', 'Compound 2D/3D Lookup, Favorites & AI Summary')}
+              </h2>
+            </div>
+            <p className="mt-2.5 text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-300">
+              {isEn ? (
+                <>
+                  Search any compound by English/Vietnamese name, formula, CAS, or CID — directly in <strong className="font-semibold text-slate-900 dark:text-white">Compounds</strong> or via <strong className="font-semibold text-slate-900 dark:text-white">Quick Search</strong>. Inspect auto-cropped 2D structures, rotate interactive 3D models (<strong className="font-semibold text-slate-900 dark:text-white">Ball &amp; Stick</strong> or <strong className="font-semibold text-slate-900 dark:text-white">Space-Filling CPK</strong>, pinch/scroll zoom, fullscreen, PNG export), star favorites for offline viewing, and send the formula in 1 tap to <strong className="font-semibold text-slate-900 dark:text-white">Calculator</strong> for molar mass &amp; %m.
+                </>
+              ) : (
+                <>
+                  Tra mọi hợp chất theo tên tiếng Việt/Anh, công thức, CAS hoặc PubChem CID — ngay trong mục <strong className="font-semibold text-slate-900 dark:text-white">Tra cứu chất</strong> hoặc từ <strong className="font-semibold text-slate-900 dark:text-white">Tìm kiếm nhanh</strong>. Xem ảnh cấu tạo 2D sắc nét, xoay mô hình 3D tương tác (chế độ <strong className="font-semibold text-slate-900 dark:text-white">Cầu &amp; Que</strong> hoặc <strong className="font-semibold text-slate-900 dark:text-white">Đặc CPK</strong>, phóng to/thu nhỏ, toàn màn hình, xuất PNG), bấm sao lưu vào máy để xem lại cả khi offline, và bấm <strong className="font-semibold text-slate-900 dark:text-white">Tính M &amp; %m</strong> để chuyển thẳng sang Máy tính.
+                </>
+              )}
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => onTryCompound('aspirin')}
+                className="accent-btn inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold shadow-sm whitespace-nowrap"
+              >
+                <FlaskConical className="h-3.5 w-3.5" />
+                {t('Thử tra Aspirin 2D/3D', 'Try Aspirin 2D/3D')}
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateView('compounds')}
+                className="glass-tonal inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-slate-800 transition-colors hover:bg-white/85 whitespace-nowrap dark:text-slate-100 dark:hover:bg-slate-800"
+              >
+                {t('Mở trang Tra cứu chất', 'Open Compound Lookup')}
+              </button>
+            </div>
+          </div>
+
+          <div className="glass-tonal rounded-2xl p-4 lg:col-span-5">
+            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+              {t('Ví dụ tra cứu · Aspirin (CID 2244)', 'Lookup Example · Aspirin (CID 2244)')}
+            </div>
+            <div className="mt-2.5 grid grid-cols-2 gap-2 font-mono text-xs">
+              <div className="glass-well rounded-xl p-2.5">
+                <div className="font-sans text-[10px] text-slate-500 dark:text-slate-400">{t('Công thức', 'Formula')}</div>
+                <div className="mt-0.5 text-sm font-bold text-slate-950 dark:text-white">C₉H₈O₄</div>
+              </div>
+              <div className="glass-well rounded-xl p-2.5">
+                <div className="font-sans text-[10px] text-slate-500 dark:text-slate-400">{t('Phân tử khối', 'Molar mass')}</div>
+                <div className="mt-0.5 text-sm font-bold text-slate-950 tabular-nums dark:text-white">180.16 g/mol</div>
+              </div>
+              <div className="glass-well col-span-2 rounded-xl p-2.5 font-sans text-[11.5px] text-slate-700 dark:text-slate-200">
+                {t(
+                  '2D sắc nét · 3D Cầu & Que / CPK · Lưu yêu thích offline · Tóm tắt AI VI/EN',
+                  'Crisp 2D · 3D Ball & Stick / CPK · Offline favorites · Bilingual AI summary',
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* STEP 05 — Equation Balancer with Auto-Subscripts */}
+      <section id="step-05" className="glass-panel scroll-mt-24 rounded-2xl p-5 sm:p-6">
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
           <div className="lg:col-span-6">
             <div className="flex items-center gap-2.5">
               <span className="accent-soft flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border font-mono text-xs font-extrabold tabular-nums">
-                04
+                05
               </span>
               <h2 className="text-lg font-bold text-slate-950 sm:text-xl dark:text-white">
                 {t('Cân bằng phương trình tự hạ chỉ số', 'Auto-Subscript Equation Balancer')}
@@ -434,26 +508,26 @@ export function GuideView({
         </div>
       </section>
 
-      {/* STEP 05 — Appendix, Quick Search & Material You Themes */}
-      <section id="step-05" className="glass-panel scroll-mt-24 rounded-3xl p-5 sm:p-6">
+      {/* STEP 06 — Appendix, Quick Search & Material You Themes */}
+      <section id="step-06" className="glass-panel scroll-mt-24 rounded-2xl p-5 sm:p-6">
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
           <div className={isTouch ? 'lg:col-span-12' : 'lg:col-span-7'}>
             <div className="flex items-center gap-2.5">
               <span className="accent-soft flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border font-mono text-xs font-extrabold tabular-nums">
-                05
+                06
               </span>
               <h2 className="text-lg font-bold text-slate-950 sm:text-xl dark:text-white">
-                {t('Phụ lục thực chiến, Tìm nhanh & Bảng màu', 'Appendix A–I, Quick Search & Themes')}
+                {t('Phụ lục thực chiến, Tìm nhanh & Material You', 'Appendix A–I, Quick Search & Material You')}
               </h2>
             </div>
             <p className="mt-2.5 text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-300">
               {isEn ? (
                 <>
-                  Reference the full <strong className="font-semibold text-slate-900 dark:text-white">Appendix A → I</strong>: metal activity series, solubility chart, polyatomic ions, periodic trends, <strong className="font-semibold text-slate-900 dark:text-white">electrochemical series E°</strong> (with alpha-rule pair comparison), <strong className="font-semibold text-slate-900 dark:text-white">pH 0–14 scale &amp; indicators</strong>, ion/gas/flame tests, and pressure converter. Choose from 8 Material You palettes saved automatically in your browser.
+                  Reference the full <strong className="font-semibold text-slate-900 dark:text-white">Appendix A → I</strong>: metal activity series, solubility chart, polyatomic ions, periodic trends, <strong className="font-semibold text-slate-900 dark:text-white">electrochemical series E°</strong>, <strong className="font-semibold text-slate-900 dark:text-white">pH 0–14 scale</strong>, and qualitative tests. Tap the palette swatch in the top bar for 8 Material You palettes plus <strong className="font-semibold text-slate-900 dark:text-white">Android 12+ wallpaper dynamic colors</strong>. On mobile, the Back button smartly closes the topmost dialog or returns to your previous tab before exiting.
                 </>
               ) : (
                 <>
-                  Tra cứu trọn bộ <strong className="font-semibold text-slate-900 dark:text-white">Phụ lục A → I</strong>: Dãy hoạt động kim loại, Bảng tính tan, Gốc acid, Quy luật tuần hoàn, <strong className="font-semibold text-slate-900 dark:text-white">Dãy điện hóa E°</strong> (kèm so sánh 2 cặp theo quy tắc α), <strong className="font-semibold text-slate-900 dark:text-white">thang pH 0–14 &amp; chỉ thị</strong>, nhận biết ion/khí/màu ngọn lửa và quy đổi áp suất. Nhấn <strong className="font-semibold text-slate-900 dark:text-white">Bảng màu</strong> để chọn 1 trong 8 bảng màu Material You — tự lưu cục bộ trên trình duyệt.
+                  Tra cứu trọn bộ <strong className="font-semibold text-slate-900 dark:text-white">Phụ lục A → I</strong>: Dãy hoạt động kim loại, Bảng tính tan, Gốc acid, Quy luật tuần hoàn, <strong className="font-semibold text-slate-900 dark:text-white">Dãy điện hóa E°</strong>, <strong className="font-semibold text-slate-900 dark:text-white">thang pH 0–14</strong> và nhận biết ion/khí. Chạm chấm màu ngay trên thanh đầu trang để chọn 8 bảng màu Material You hoặc <strong className="font-semibold text-slate-900 dark:text-white">màu động theo hình nền Android 12+</strong>. Nút Back thông minh sẽ tự đóng hộp thoại đang mở hoặc quay về tab trước đó.
                 </>
               )}
             </p>
@@ -476,7 +550,7 @@ export function GuideView({
               </button>
               <span className="glass-tonal inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs text-slate-600 whitespace-nowrap dark:text-slate-300">
                 <Palette className="h-3.5 w-3.5 opacity-80" />
-                {t('8 bảng màu · Tự động Sáng/Tối', '8 palettes · Auto Light/Dark')}
+                {t('Material You · Android 12+ · Sáng/Tối', 'Material You · Android 12+ · Light/Dark')}
               </span>
             </div>
           </div>
@@ -504,13 +578,13 @@ export function GuideView({
         </div>
       </section>
 
-      {/* STEP 06 — Calculator, Formulas & Practice (AI Quiz + Flashcard) */}
-      <section id="step-06" className="glass-panel scroll-mt-24 rounded-3xl p-5 sm:p-6">
+      {/* STEP 07 — Calculator, Formulas & Practice (AI Quiz + Flashcard) */}
+      <section id="step-07" className="glass-panel scroll-mt-24 rounded-2xl p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="max-w-2xl">
             <div className="flex items-center gap-2.5">
               <span className="accent-soft flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border font-mono text-xs font-extrabold tabular-nums">
-                06
+                07
               </span>
               <h2 className="text-lg font-bold text-slate-950 sm:text-xl dark:text-white">
                 {t('Máy tính, Công thức & Luyện tập AI', 'Calculator, Formulas & AI Practice')}

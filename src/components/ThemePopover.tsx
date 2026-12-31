@@ -20,6 +20,9 @@ interface ThemePopoverProps {
   onChangePalette: (palette: PaletteId, trigger?: ThemeTransitionTrigger) => void;
   /** Render compact icon-only button on tight spaces */
   compact?: boolean;
+  /** Controlled open state (used by unified top chrome & Back stack) */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 const MODE_OPTIONS: ReadonlyArray<{
@@ -44,10 +47,23 @@ export function ThemePopover({
   palette,
   onChangePalette,
   compact = false,
+  open: controlledOpen,
+  onOpenChange,
 }: ThemePopoverProps) {
   const { isEn, t } = useI18n();
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const resolved = typeof next === 'function' ? next(open) : next;
+      if (controlledOpen === undefined) {
+        setUncontrolledOpen(resolved);
+      }
+      onOpenChange?.(resolved);
+    },
+    [controlledOpen, onOpenChange, open],
+  );
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
@@ -106,7 +122,13 @@ export function ThemePopover({
       if (ev.key === 'Escape') setOpen(false);
     };
 
-    const onReposition = () => updatePosition();
+    const onReposition = (ev?: Event) => {
+      // Ignore scroll events originating inside the popover itself to avoid layout jitter
+      if (ev && ev.type === 'scroll' && panelRef.current && ev.target instanceof Node && panelRef.current.contains(ev.target)) {
+        return;
+      }
+      updatePosition();
+    };
 
     document.addEventListener('mousedown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
@@ -118,7 +140,7 @@ export function ThemePopover({
       window.removeEventListener('resize', onReposition);
       window.removeEventListener('scroll', onReposition, true);
     };
-  }, [open, updatePosition]);
+  }, [open, setOpen, updatePosition]);
 
   const activePalette =
     palette === 'dynamic' && dynamicBundle
@@ -345,21 +367,23 @@ export function ThemePopover({
           'Open appearance and Material You palette settings',
         )}
         title={t('Giao diện & Bảng màu Material You', 'Theme & Material You Palette')}
-        className={`inline-flex h-8 cursor-pointer items-center gap-2 rounded-xl border px-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+        className={`inline-flex h-8 cursor-pointer items-center justify-center rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 sm:h-9 ${
+          compact ? 'w-8 gap-1 px-0 sm:w-auto sm:gap-1.5 sm:px-2.5' : 'gap-2 px-2.5'
+        } ${
           open
             ? 'accent-soft'
-            : 'border-[var(--border-hairline)] bg-[var(--surface-tonal)] text-slate-700 hover:brightness-95 dark:text-slate-200 dark:hover:brightness-110'
+            : 'glass-control text-slate-700 hover:brightness-95 dark:text-slate-200 dark:hover:brightness-110'
         }`}
       >
         <span
           aria-hidden="true"
-          className="h-3.5 w-3.5 rounded-full ring-1 ring-slate-900/15 dark:ring-white/25"
+          className="h-4 w-4 rounded-full ring-1 ring-slate-900/15 dark:ring-white/25"
           style={{
-            backgroundColor: isDark ? activePalette.swatchDark : activePalette.swatchLight,
+            background: `linear-gradient(135deg, ${isDark ? activePalette.swatchDark : activePalette.swatchLight} 55%, ${activePalette.swatchSecondary} 55%)`,
           }}
         />
         {!compact && <span className="hidden sm:inline">{t('Bảng màu', 'Theme')}</span>}
-        <Palette className="h-3.5 w-3.5 opacity-80" />
+        <Palette className={`h-3.5 w-3.5 opacity-80 ${compact ? 'hidden sm:inline' : ''}`} />
       </button>
 
       {open &&
@@ -377,7 +401,7 @@ export function ThemePopover({
                 role="dialog"
                 aria-modal="true"
                 aria-label={t('Tùy chỉnh giao diện và bảng màu', 'Customize theme and palette')}
-                className="glass-strong soft-scroll safe-modal-card w-full max-w-[344px] overflow-y-auto rounded-3xl p-4 text-slate-900 dark:text-slate-100"
+                className="glass-strong soft-scroll safe-modal-card w-full max-w-[344px] overflow-y-auto rounded-2xl p-4 text-slate-900 dark:text-slate-100"
               >
                 {dialogContent}
               </div>

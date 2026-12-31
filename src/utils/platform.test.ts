@@ -1,23 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  API_BASE_URL_STORAGE_KEY,
   buildApiUrl,
   canUseAiQuizEndpoint,
-  clearSavedApiBaseUrl,
+  DEFAULT_NATIVE_API_BASE_URL,
   DYNAMIC_PALETTE_CACHE_KEY,
+  DYNAMIC_TOKENS_CACHE_KEY,
   getEffectiveApiBaseUrl,
   getNativeDynamicThemeBundle,
   getNativeSafeAreaInsets,
-  getSavedApiBaseUrl,
   isCapacitorNative,
   isMaterialYouSupported,
   isTouchPrimaryDevice,
   normalizeApiBaseUrl,
   resolveEffectivePalette,
-  setSavedApiBaseUrl,
   shouldRegisterServiceWorker,
   syncNativeStatusBarStyle,
+  syncNativeWindowSurface,
   triggerPrint,
 } from './platform';
 
@@ -82,39 +81,25 @@ test('normalizeApiBaseUrl & buildApiUrl handle trailing slashes, paths, and inva
   );
 });
 
-test('saved runtime API base URL overrides empty build config and enables AI endpoints in native APK', () => {
-  const store = new Map<string, string>();
+test('getEffectiveApiBaseUrl defaults native APK to https://chematlas.ai.studio and keeps Web relative', () => {
   const webWin = { location: { protocol: 'https:', hostname: 'chematlas.app' } };
   const androidWin = {
     Capacitor: { isNativePlatform: () => true },
-    localStorage: {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => {
-        store.set(k, v);
-      },
-      removeItem: (k: string) => {
-        store.delete(k);
-      },
-    },
   };
 
+  assert.equal(DEFAULT_NATIVE_API_BASE_URL, 'https://chematlas.ai.studio');
+  assert.equal(getEffectiveApiBaseUrl(webWin, ''), '');
   assert.equal(canUseAiQuizEndpoint(webWin, ''), true);
-  assert.equal(canUseAiQuizEndpoint(androidWin, ''), false);
-  assert.equal(canUseAiQuizEndpoint(androidWin, '   '), false);
-  assert.equal(canUseAiQuizEndpoint(androidWin, 'https://api.chematlas.app'), true);
 
-  assert.equal(setSavedApiBaseUrl('not-a-url', androidWin), '');
-  assert.equal(getSavedApiBaseUrl(androidWin), '');
-
-  const saved = setSavedApiBaseUrl('https://chematlas.run.app/some/path/', androidWin);
-  assert.equal(saved, 'https://chematlas.run.app');
-  assert.equal(store.get(API_BASE_URL_STORAGE_KEY), 'https://chematlas.run.app');
-  assert.equal(getEffectiveApiBaseUrl(androidWin, ''), 'https://chematlas.run.app');
+  assert.equal(getEffectiveApiBaseUrl(androidWin, ''), 'https://chematlas.ai.studio');
+  assert.equal(getEffectiveApiBaseUrl(androidWin, '   '), 'https://chematlas.ai.studio');
   assert.equal(canUseAiQuizEndpoint(androidWin, ''), true);
 
-  clearSavedApiBaseUrl(androidWin);
-  assert.equal(getSavedApiBaseUrl(androidWin), '');
-  assert.equal(canUseAiQuizEndpoint(androidWin, ''), false);
+  assert.equal(
+    getEffectiveApiBaseUrl(androidWin, 'https://api.chematlas.app/custom/path'),
+    'https://api.chematlas.app',
+  );
+  assert.equal(canUseAiQuizEndpoint(androidWin, 'https://api.chematlas.app'), true);
 });
 
 test('triggerPrint prefers native AndroidPrint bridge when available and falls back to window.print', () => {
@@ -224,7 +209,35 @@ test('syncNativeStatusBarStyle and getNativeSafeAreaInsets call AndroidSystemUI 
   );
 });
 
-test('Material You dynamic palette hides on Web and Android < 12 and activates on Android 12+ only', () => {
+test('syncNativeWindowSurface forwards valid canvas hex and dark mode flag to AndroidSystemUI', () => {
+  let receivedHex = '';
+  let receivedDark: boolean | null = null;
+  assert.equal(syncNativeWindowSurface('#f6f1e9', false, {}), false);
+  assert.equal(
+    syncNativeWindowSurface('invalid', false, {
+      AndroidSystemUI: {
+        setWindowBackgroundColor: (hex, isDark) => {
+          receivedHex = hex;
+          receivedDark = isDark;
+        },
+      },
+    }),
+    false,
+  );
+  const ok = syncNativeWindowSurface('#f6f1e9', false, {
+    AndroidSystemUI: {
+      setWindowBackgroundColor: (hex, isDark) => {
+        receivedHex = hex;
+        receivedDark = isDark;
+      },
+    },
+  });
+  assert.equal(ok, true);
+  assert.equal(receivedHex, '#f6f1e9');
+  assert.equal(receivedDark, false);
+});
+
+test('Material You dynamic palette hides on Web and Android < 12 and caches tokens on Android 12+', () => {
   // Web browser (no AndroidSystemUI)
   assert.equal(isMaterialYouSupported({}), false);
   assert.equal(getNativeDynamicThemeBundle({}), null);
@@ -252,8 +265,7 @@ test('Material You dynamic palette hides on Web and Android < 12 and activates o
   assert.equal(resolveEffectivePalette('dynamic', brokenAndroid12), 'ocean');
 
   // Valid Android 12+ (API 31+)
-  let cachedKey = '';
-  let cachedVal = '';
+  const stored = new Map<string, string>();
   const validPayload = JSON.stringify({
     a1_200: '#93c5fd',
     a1_600: '#1d4ed8',
@@ -268,8 +280,7 @@ test('Material You dynamic palette hides on Web and Android < 12 and activates o
     },
     localStorage: {
       setItem: (k: string, v: string) => {
-        cachedKey = k;
-        cachedVal = v;
+        stored.set(k, v);
       },
     },
   };
@@ -277,6 +288,13 @@ test('Material You dynamic palette hides on Web and Android < 12 and activates o
   assert.equal(resolveEffectivePalette('dynamic', android12), 'dynamic');
   const bundle = getNativeDynamicThemeBundle(android12);
   assert.ok(bundle);
-  assert.equal(cachedKey, DYNAMIC_PALETTE_CACHE_KEY);
-  assert.equal(cachedVal, validPayload);
+  assert.equal(stored.get(DYNAMIC_PALETTE_CACHE_KEY), validPayload);
+  const cachedTokensRaw = stored.get(DYNAMIC_TOKENS_CACHE_KEY);
+  assert.ok(cachedTokensRaw);
+  const cachedTokens = JSON.parse(cachedTokensRaw);
+  assert.equal(cachedTokens.raw, validPayload);
+  assert.equal(cachedTokens.canvasLight, bundle.canvasLight);
+  assert.equal(cachedTokens.canvasDark, bundle.canvasDark);
+  assert.equal(cachedTokens.lightTokens['--bg-canvas'], bundle.canvasLight);
+  assert.equal(cachedTokens.darkTokens['--bg-canvas'], bundle.canvasDark);
 });

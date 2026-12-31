@@ -126,10 +126,10 @@ export function AppendixView({
 
   return (
     <div className="space-y-4">
-      <section className="glass-panel rounded-3xl p-4 sm:p-5">
+      <section className="glass-panel rounded-2xl p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-bold text-slate-950 sm:text-2xl dark:text-white">
+            <h1 className="font-display text-xl font-bold tracking-tight text-slate-950 sm:text-2xl dark:text-white">
               {t('Phụ Lục Tra Cứu Hóa Học', 'Chemistry Reference Appendix')}
             </h1>
             <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
@@ -142,30 +142,30 @@ export function AppendixView({
           {appearanceControl}
         </div>
 
-        <div
-          role="tablist"
-          aria-label={t('Chọn nhóm nội dung phụ lục', 'Select appendix section')}
-          className="soft-scroll mt-3.5 flex items-center gap-1.5 overflow-x-auto pb-0.5"
-        >
-          {APPENDIX_TABS.map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                role="tab"
-                type="button"
-                aria-selected={active}
-                onClick={() => setActiveTab(tab.id)}
-                className={`h-9 cursor-pointer rounded-xl px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'accent-btn shadow-sm'
-                    : 'glass-tonal text-slate-700 hover:bg-white/80 dark:text-slate-200 dark:hover:bg-slate-800/70'
-                }`}
-              >
-                {isEn ? tab.labelEn : tab.labelVi}
-              </button>
-            );
-          })}
+        <div className="no-scrollbar mt-3.5 overflow-x-auto pb-0.5">
+          <div
+            role="tablist"
+            aria-label={t('Chọn nhóm nội dung phụ lục', 'Select appendix section')}
+            className="glass-rail"
+          >
+            {APPENDIX_TABS.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  role="tab"
+                  type="button"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`glass-rail-item h-8 px-3 text-xs ${
+                    active ? 'glass-rail-item--active' : ''
+                  }`}
+                >
+                  {isEn ? tab.labelEn : tab.labelVi}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 

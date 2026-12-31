@@ -1,5 +1,5 @@
 import { flushSync } from 'react-dom';
-import { DEFAULT_PALETTE_ID } from '../data/palettes';
+import { DEFAULT_PALETTE_ID, MATERIAL_PALETTES } from '../data/palettes';
 import type { PaletteId } from '../types/chemistry';
 import {
   DYNAMIC_CSS_TOKEN_KEYS,
@@ -8,6 +8,7 @@ import {
 import {
   getNativeDynamicThemeBundle,
   syncNativeStatusBarStyle,
+  syncNativeWindowSurface,
 } from './platform';
 import {
   resolveColorSchemeValue,
@@ -80,6 +81,17 @@ export function applyThemeDomState(palette: PaletteId, isDark: boolean): void {
     clearDynamicCssTokens(root);
   }
 
+  const staticMeta =
+    MATERIAL_PALETTES.find((p) => p.id === effectivePalette) ?? MATERIAL_PALETTES[0];
+  const activeCanvasHex =
+    effectivePalette === 'dynamic' && dynamicBundle
+      ? isDark
+        ? dynamicBundle.canvasDark
+        : dynamicBundle.canvasLight
+      : isDark
+        ? staticMeta.canvasDark
+        : staticMeta.canvasLight;
+
   const metaColorScheme = document.querySelector('meta[name="color-scheme"]');
   if (metaColorScheme) {
     metaColorScheme.setAttribute('content', scheme);
@@ -94,6 +106,7 @@ export function applyThemeDomState(palette: PaletteId, isDark: boolean): void {
   }
 
   syncNativeStatusBarStyle(isDark);
+  syncNativeWindowSurface(activeCanvasHex, isDark);
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('chematlas:theme-sync'));
   }

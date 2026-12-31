@@ -587,27 +587,29 @@ export interface CpkStyle {
   color: string;
   stroke: string;
   radius: number;
+  /** Van der Waals radius in Ångströms for Space-Filling (CPK) mode */
+  vdwRadius: number;
 }
 
 const CPK_TABLE: Record<number, CpkStyle> = {
-  1: { symbol: 'H', color: '#f8fafc', stroke: '#94a3b8', radius: 0.28 },
-  5: { symbol: 'B', color: '#fca5a5', stroke: '#b91c1c', radius: 0.42 },
-  6: { symbol: 'C', color: '#475569', stroke: '#1e293b', radius: 0.44 },
-  7: { symbol: 'N', color: '#2563eb', stroke: '#1e3a8a', radius: 0.41 },
-  8: { symbol: 'O', color: '#dc2626', stroke: '#7f1d1d', radius: 0.4 },
-  9: { symbol: 'F', color: '#22c55e', stroke: '#14532d', radius: 0.36 },
-  11: { symbol: 'Na', color: '#8b5cf6', stroke: '#4c1d95', radius: 0.5 },
-  12: { symbol: 'Mg', color: '#16a34a', stroke: '#14532d', radius: 0.48 },
-  14: { symbol: 'Si', color: '#d97706', stroke: '#78350f', radius: 0.48 },
-  15: { symbol: 'P', color: '#f97316', stroke: '#9a3412', radius: 0.46 },
-  16: { symbol: 'S', color: '#eab308', stroke: '#854d0e', radius: 0.46 },
-  17: { symbol: 'Cl', color: '#10b981', stroke: '#064e3b', radius: 0.44 },
-  19: { symbol: 'K', color: '#7c3aed', stroke: '#4c1d95', radius: 0.52 },
-  20: { symbol: 'Ca', color: '#059669', stroke: '#064e3b', radius: 0.52 },
-  26: { symbol: 'Fe', color: '#ea580c', stroke: '#7c2d12', radius: 0.48 },
-  29: { symbol: 'Cu', color: '#c2410c', stroke: '#7c2d12', radius: 0.48 },
-  35: { symbol: 'Br', color: '#991b1b', stroke: '#450a0a', radius: 0.48 },
-  53: { symbol: 'I', color: '#6b21a8', stroke: '#3b0764', radius: 0.52 },
+  1: { symbol: 'H', color: '#f8fafc', stroke: '#94a3b8', radius: 0.28, vdwRadius: 1.2 },
+  5: { symbol: 'B', color: '#fca5a5', stroke: '#b91c1c', radius: 0.42, vdwRadius: 1.92 },
+  6: { symbol: 'C', color: '#475569', stroke: '#1e293b', radius: 0.44, vdwRadius: 1.7 },
+  7: { symbol: 'N', color: '#2563eb', stroke: '#1e3a8a', radius: 0.41, vdwRadius: 1.55 },
+  8: { symbol: 'O', color: '#dc2626', stroke: '#7f1d1d', radius: 0.4, vdwRadius: 1.52 },
+  9: { symbol: 'F', color: '#22c55e', stroke: '#14532d', radius: 0.36, vdwRadius: 1.47 },
+  11: { symbol: 'Na', color: '#8b5cf6', stroke: '#4c1d95', radius: 0.5, vdwRadius: 2.27 },
+  12: { symbol: 'Mg', color: '#16a34a', stroke: '#14532d', radius: 0.48, vdwRadius: 1.73 },
+  14: { symbol: 'Si', color: '#d97706', stroke: '#78350f', radius: 0.48, vdwRadius: 2.1 },
+  15: { symbol: 'P', color: '#f97316', stroke: '#9a3412', radius: 0.46, vdwRadius: 1.8 },
+  16: { symbol: 'S', color: '#eab308', stroke: '#854d0e', radius: 0.46, vdwRadius: 1.8 },
+  17: { symbol: 'Cl', color: '#10b981', stroke: '#064e3b', radius: 0.44, vdwRadius: 1.75 },
+  19: { symbol: 'K', color: '#7c3aed', stroke: '#4c1d95', radius: 0.52, vdwRadius: 2.75 },
+  20: { symbol: 'Ca', color: '#059669', stroke: '#064e3b', radius: 0.52, vdwRadius: 2.31 },
+  26: { symbol: 'Fe', color: '#ea580c', stroke: '#7c2d12', radius: 0.48, vdwRadius: 2.0 },
+  29: { symbol: 'Cu', color: '#c2410c', stroke: '#7c2d12', radius: 0.48, vdwRadius: 1.4 },
+  35: { symbol: 'Br', color: '#991b1b', stroke: '#450a0a', radius: 0.48, vdwRadius: 1.85 },
+  53: { symbol: 'I', color: '#6b21a8', stroke: '#3b0764', radius: 0.52, vdwRadius: 1.98 },
 };
 
 const CPK_FALLBACK: CpkStyle = {
@@ -615,10 +617,26 @@ const CPK_FALLBACK: CpkStyle = {
   color: '#0d9488',
   stroke: '#115e59',
   radius: 0.45,
+  vdwRadius: 1.8,
 };
 
 export function getCpkStyle(atomicNumber: number): CpkStyle {
   return CPK_TABLE[atomicNumber] ?? { ...CPK_FALLBACK, symbol: `Z${atomicNumber}` };
+}
+
+export const MOLECULE_ZOOM_MIN = 0.6;
+export const MOLECULE_ZOOM_MAX = 2.2;
+
+export function clampMoleculeZoom(zoom: number): number {
+  if (!Number.isFinite(zoom)) return 1;
+  return Math.max(MOLECULE_ZOOM_MIN, Math.min(MOLECULE_ZOOM_MAX, Math.round(zoom * 100) / 100));
+}
+
+export function computePinchZoom(startZoom: number, startDist: number, currentDist: number): number {
+  if (!Number.isFinite(startDist) || startDist <= 4 || !Number.isFinite(currentDist) || currentDist <= 0) {
+    return clampMoleculeZoom(startZoom);
+  }
+  return clampMoleculeZoom(startZoom * (currentDist / startDist));
 }
 
 export function parsePubChem3DConformer(payload: unknown): Molecule3DData | null {
@@ -703,8 +721,77 @@ export function parsePubChem3DConformer(payload: unknown): Molecule3DData | null
 export interface ProjectedPoint {
   sx: number;
   sy: number;
+  rx: number;
+  ry: number;
   z: number;
   scale: number;
+}
+
+export interface ClippedBondSegment {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  sinTheta: number;
+}
+
+/**
+ * Computes the exact 2D screen segment for a 3D bond connecting two projected
+ * atom spheres so the stick emerges cleanly from the back sphere's visible
+ * front surface (never overlapping across the sphere's face when viewed flat)
+ * and terminates cleanly inside the front sphere (which draws on top).
+ */
+export function computeClippedBondSegment(
+  p1: ProjectedPoint,
+  r1: number,
+  p2: ProjectedPoint,
+  r2: number,
+  lateralOffset: number,
+  strokeWidth: number,
+): ClippedBondSegment | null {
+  // Orient from back atom (smaller z, drawn first) to front atom (larger z, drawn after bond)
+  const firstIsBack = p1.z <= p2.z;
+  const back = firstIsBack ? p1 : p2;
+  const front = firstIsBack ? p2 : p1;
+  const rb = firstIsBack ? r1 : r2;
+  const rf = firstIsBack ? r2 : r1;
+  const off = firstIsBack ? lateralOffset : -lateralOffset;
+
+  const dx = front.sx - back.sx;
+  const dy = front.sy - back.sy;
+  const len2d = Math.hypot(dx, dy);
+  if (len2d < 0.5) return null;
+
+  const ux = dx / len2d;
+  const uy = dy / len2d;
+  const nx = -uy;
+  const ny = ux;
+
+  // 3D foreshortening angle: sin(theta) = 1 when bond lies flat in screen plane, 0 when pointing straight at viewer
+  const dx3 = front.rx - back.rx;
+  const dy3 = front.ry - back.ry;
+  const dz3 = front.z - back.z;
+  const len3d = Math.hypot(dx3, dy3, dz3);
+  const sinTheta = len3d > 1e-6 ? Math.min(1, Math.hypot(dx3, dy3) / len3d) : 1;
+
+  // Account for chord shortening when a double/triple bond rod is laterally offset from sphere center
+  const effRb = Math.sqrt(Math.max(0, rb * rb - off * off));
+  const effRf = Math.sqrt(Math.max(0, rf * rf - off * off));
+
+  // Trim start so the round stroke cap kisses the back sphere's 3D surface without painting over its face
+  const tStart = effRb * sinTheta + strokeWidth * 0.38 * Math.pow(sinTheta, 3);
+  // Stop inside the front sphere (drawn later) so it never overshoots behind the front sphere
+  const tEnd = len2d - Math.max(0, effRf * 0.35);
+
+  if (tEnd <= tStart + 0.5) return null;
+
+  return {
+    x1: back.sx + nx * off + ux * tStart,
+    y1: back.sy + ny * off + uy * tStart,
+    x2: back.sx + nx * off + ux * tEnd,
+    y2: back.sy + ny * off + uy * tEnd,
+    sinTheta,
+  };
 }
 
 export function rotatePoint3D(
@@ -733,9 +820,11 @@ export function projectMolecule3D(
   height: number,
   rotX: number,
   rotY: number,
+  zoom = 1,
 ): Map<number, ProjectedPoint> {
+  const safeZoom = clampMoleculeZoom(zoom);
   const fov = Math.max(data.radius * 3.4, 8);
-  const baseScale = (Math.min(width, height) * 0.44) / Math.max(data.radius, 1);
+  const baseScale = ((Math.min(width, height) * 0.44) / Math.max(data.radius, 1)) * safeZoom;
   const cx = width / 2;
   const cy = height / 2;
   const out = new Map<number, ProjectedPoint>();
@@ -746,8 +835,10 @@ export function projectMolecule3D(
     out.set(atom.id, {
       sx: cx + rx * baseScale * perspective,
       sy: cy - ry * baseScale * perspective,
+      rx,
+      ry,
       z: rz,
-      scale: perspective,
+      scale: perspective * safeZoom,
     });
   }
   return out;
@@ -851,4 +942,336 @@ export function saveCompoundHistory(items: readonly CompoundHistoryItem[]): void
   } catch {
     // Ignore storage quota errors
   }
+}
+
+/* =====================================================================
+   Offline-Ready Local Compound Favorites (max 30 lightweight snapshots)
+   ===================================================================== */
+
+export const COMPOUND_FAVORITES_KEY = 'chematlas-compound-favorites-v1';
+export const MAX_FAVORITE_ITEMS = 30;
+
+export interface CompoundFavoriteItem {
+  cid: number;
+  query: string;
+  title: string;
+  iupacName?: string;
+  molecularFormula: string;
+  molecularWeight?: string;
+  exactMass?: string;
+  smiles?: string;
+  xLogP?: number;
+  tpsa?: number;
+  hBondDonor?: number;
+  hBondAcceptor?: number;
+  charge?: number;
+  cas?: string;
+  boilingPoint?: string;
+  meltingPoint?: string;
+  density?: string;
+  appearance?: string;
+  solubility?: string;
+  ghsSignalWord?: string;
+  ghsHazards: string[];
+  savedAt: number;
+}
+
+export function toCompoundFavorite(
+  record: CompoundRecord,
+  displayName?: string,
+  now = Date.now(),
+): CompoundFavoriteItem {
+  return {
+    cid: record.cid,
+    query: (record.query || record.title).slice(0, 120),
+    title: (displayName?.trim() || record.title).slice(0, 100),
+    iupacName: record.iupacName?.slice(0, 180),
+    molecularFormula: record.molecularFormula.slice(0, 48),
+    molecularWeight: record.molecularWeight?.slice(0, 32),
+    exactMass: record.exactMass?.slice(0, 32),
+    smiles: record.smiles?.slice(0, 260),
+    xLogP: record.xLogP,
+    tpsa: record.tpsa,
+    hBondDonor: record.hBondDonor,
+    hBondAcceptor: record.hBondAcceptor,
+    charge: record.charge,
+    cas: record.experimental.cas?.slice(0, 32),
+    boilingPoint: record.experimental.boilingPoint?.slice(0, 64),
+    meltingPoint: record.experimental.meltingPoint?.slice(0, 64),
+    density: record.experimental.density?.slice(0, 64),
+    appearance: record.experimental.appearance?.slice(0, 96),
+    solubility: record.experimental.solubility?.slice(0, 96),
+    ghsSignalWord: record.experimental.ghsSignalWord?.slice(0, 32),
+    ghsHazards: record.experimental.ghsHazards.slice(0, 4).map((h) => h.slice(0, 120)),
+    savedAt: now,
+  };
+}
+
+export function favoriteToOfflineRecord(fav: CompoundFavoriteItem): CompoundRecord {
+  const pubchemRest = 'https://pubchem.ncbi.nlm.nih.gov/rest';
+  return {
+    cid: fav.cid,
+    query: fav.query,
+    title: fav.title,
+    iupacName: fav.iupacName,
+    molecularFormula: fav.molecularFormula,
+    molecularWeight: fav.molecularWeight,
+    exactMass: fav.exactMass,
+    smiles: fav.smiles,
+    xLogP: fav.xLogP,
+    tpsa: fav.tpsa,
+    hBondDonor: fav.hBondDonor,
+    hBondAcceptor: fav.hBondAcceptor,
+    charge: fav.charge,
+    image2dUrl: `${pubchemRest}/pug/compound/cid/${fav.cid}/PNG?record_type=2d&image_size=800x800`,
+    image3dFallbackUrl: `${pubchemRest}/pug/compound/cid/${fav.cid}/PNG?record_type=3d&image_size=500x500`,
+    pubchemUrl: `https://pubchem.ncbi.nlm.nih.gov/compound/${fav.cid}`,
+    experimental: {
+      cas: fav.cas,
+      boilingPoint: fav.boilingPoint,
+      meltingPoint: fav.meltingPoint,
+      density: fav.density,
+      appearance: fav.appearance,
+      solubility: fav.solubility,
+      ghsSignalWord: fav.ghsSignalWord,
+      ghsHazards: Array.isArray(fav.ghsHazards) ? fav.ghsHazards : [],
+    },
+    molecule3d: null,
+    wikiEn: null,
+    wikiVi: null,
+  };
+}
+
+export function isCompoundFavorited(
+  favorites: readonly CompoundFavoriteItem[],
+  cid: number | null | undefined,
+): boolean {
+  if (typeof cid !== 'number' || !Number.isFinite(cid)) return false;
+  return favorites.some((item) => item.cid === cid);
+}
+
+export function toggleCompoundFavorite(
+  existing: readonly CompoundFavoriteItem[],
+  record: CompoundRecord,
+  displayName?: string,
+  now = Date.now(),
+): { items: CompoundFavoriteItem[]; favorited: boolean } {
+  if (existing.some((item) => item.cid === record.cid)) {
+    return {
+      items: existing.filter((item) => item.cid !== record.cid),
+      favorited: false,
+    };
+  }
+  const entry = toCompoundFavorite(record, displayName, now);
+  return {
+    items: [entry, ...existing.filter((item) => item.cid !== record.cid)].slice(0, MAX_FAVORITE_ITEMS),
+    favorited: true,
+  };
+}
+
+export function loadCompoundFavorites(storage?: Pick<Storage, 'getItem'> | null): CompoundFavoriteItem[] {
+  const store = storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
+  if (!store) return [];
+  try {
+    const raw = store.getItem(COMPOUND_FAVORITES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<number>();
+    const out: CompoundFavoriteItem[] = [];
+    for (const item of parsed) {
+      if (
+        !item ||
+        typeof item !== 'object' ||
+        typeof item.cid !== 'number' ||
+        !Number.isFinite(item.cid) ||
+        item.cid <= 0 ||
+        seen.has(item.cid) ||
+        typeof item.title !== 'string' ||
+        typeof item.molecularFormula !== 'string'
+      ) {
+        continue;
+      }
+      seen.add(item.cid);
+      out.push({
+        cid: item.cid,
+        query: typeof item.query === 'string' && item.query.trim() ? item.query.slice(0, 120) : item.title.slice(0, 120),
+        title: item.title.slice(0, 100),
+        iupacName: typeof item.iupacName === 'string' ? item.iupacName.slice(0, 180) : undefined,
+        molecularFormula: item.molecularFormula.slice(0, 48),
+        molecularWeight: typeof item.molecularWeight === 'string' ? item.molecularWeight.slice(0, 32) : undefined,
+        exactMass: typeof item.exactMass === 'string' ? item.exactMass.slice(0, 32) : undefined,
+        smiles: typeof item.smiles === 'string' ? item.smiles.slice(0, 260) : undefined,
+        xLogP: typeof item.xLogP === 'number' ? item.xLogP : undefined,
+        tpsa: typeof item.tpsa === 'number' ? item.tpsa : undefined,
+        hBondDonor: typeof item.hBondDonor === 'number' ? item.hBondDonor : undefined,
+        hBondAcceptor: typeof item.hBondAcceptor === 'number' ? item.hBondAcceptor : undefined,
+        charge: typeof item.charge === 'number' ? item.charge : undefined,
+        cas: typeof item.cas === 'string' ? item.cas.slice(0, 32) : undefined,
+        boilingPoint: typeof item.boilingPoint === 'string' ? item.boilingPoint.slice(0, 64) : undefined,
+        meltingPoint: typeof item.meltingPoint === 'string' ? item.meltingPoint.slice(0, 64) : undefined,
+        density: typeof item.density === 'string' ? item.density.slice(0, 64) : undefined,
+        appearance: typeof item.appearance === 'string' ? item.appearance.slice(0, 96) : undefined,
+        solubility: typeof item.solubility === 'string' ? item.solubility.slice(0, 96) : undefined,
+        ghsSignalWord: typeof item.ghsSignalWord === 'string' ? item.ghsSignalWord.slice(0, 32) : undefined,
+        ghsHazards: Array.isArray(item.ghsHazards)
+          ? item.ghsHazards.filter((h: unknown): h is string => typeof h === 'string').slice(0, 4)
+          : [],
+        savedAt: typeof item.savedAt === 'number' && Number.isFinite(item.savedAt) ? item.savedAt : 0,
+      });
+      if (out.length >= MAX_FAVORITE_ITEMS) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export function saveCompoundFavorites(
+  items: readonly CompoundFavoriteItem[],
+  storage?: Pick<Storage, 'setItem'> | null,
+): boolean {
+  const store = storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
+  if (!store) return false;
+  const trimmed = items.slice(0, MAX_FAVORITE_ITEMS);
+  try {
+    store.setItem(COMPOUND_FAVORITES_KEY, JSON.stringify(trimmed));
+    return true;
+  } catch {
+    // Quota fallback: keep most recent 12 items with compact fields
+    try {
+      const compact = trimmed.slice(0, 12).map((item) => ({
+        cid: item.cid,
+        query: item.query,
+        title: item.title,
+        molecularFormula: item.molecularFormula,
+        molecularWeight: item.molecularWeight,
+        cas: item.cas,
+        ghsHazards: [],
+        savedAt: item.savedAt,
+      }));
+      store.setItem(COMPOUND_FAVORITES_KEY, JSON.stringify(compact));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+/* =====================================================================
+   Unified Quick Search Compound Matcher (Favorites + History + Aliases)
+   ===================================================================== */
+
+export interface LocalCompoundMatch {
+  query: string;
+  label: string;
+  formula?: string;
+  cid?: number;
+  source: 'favorite' | 'history' | 'preset' | 'alias';
+}
+
+export function searchLocalCompounds(
+  rawQuery: string,
+  favorites: readonly CompoundFavoriteItem[],
+  history: readonly CompoundHistoryItem[],
+  lang: 'vi' | 'en',
+  limit = 5,
+): LocalCompoundMatch[] {
+  const normalized = normalizeCompoundQuery(rawQuery);
+  const needle = stripVietnameseAccents(normalized).toLowerCase();
+  if (!needle) return [];
+
+  const results: Array<{ score: number; match: LocalCompoundMatch }> = [];
+  const seenKeys = new Set<string>();
+
+  const pushUnique = (key: string, score: number, match: LocalCompoundMatch) => {
+    const dedup = key.toLowerCase();
+    if (seenKeys.has(dedup)) return;
+    seenKeys.add(dedup);
+    results.push({ score, match });
+  };
+
+  const scoreText = (haystack: string): number => {
+    const norm = stripVietnameseAccents(haystack).toLowerCase();
+    if (!norm) return 0;
+    if (norm === needle) return 100;
+    if (norm.startsWith(needle)) return 80;
+    if (norm.includes(needle)) return 50;
+    return 0;
+  };
+
+  // 1. Saved Favorites (highest priority)
+  for (const fav of favorites) {
+    const s = Math.max(
+      scoreText(fav.title),
+      scoreText(fav.query),
+      scoreText(fav.molecularFormula),
+      scoreText(fav.cas ?? ''),
+      scoreText(fav.iupacName ?? ''),
+    );
+    if (s > 0) {
+      pushUnique(`cid:${fav.cid}`, s + 30, {
+        query: fav.query || fav.title,
+        label: fav.title,
+        formula: fav.molecularFormula,
+        cid: fav.cid,
+        source: 'favorite',
+      });
+    }
+  }
+
+  // 2. Recent History
+  for (const item of history) {
+    const s = Math.max(scoreText(item.title), scoreText(item.query), scoreText(item.formula));
+    if (s > 0) {
+      pushUnique(`cid:${item.cid}`, s + 20, {
+        query: item.query || item.title,
+        label: item.title,
+        formula: item.formula,
+        cid: item.cid,
+        source: 'history',
+      });
+    }
+  }
+
+  // 3. Curated Presets
+  for (const preset of COMPOUND_PRESETS) {
+    const s = Math.max(
+      scoreText(preset.labelVi),
+      scoreText(preset.labelEn),
+      scoreText(preset.query),
+      scoreText(preset.formula),
+    );
+    if (s > 0) {
+      pushUnique(`q:${preset.query}`, s + 12, {
+        query: preset.query,
+        label: lang === 'en' ? preset.labelEn : preset.labelVi,
+        formula: preset.formula,
+        source: 'preset',
+      });
+    }
+  }
+
+  // 4. Local Vietnamese/English/Formula Aliases
+  for (const [alias, englishName] of VI_ALIAS_ENTRIES) {
+    const s = Math.max(scoreText(alias), scoreText(englishName));
+    if (s > 0) {
+      const displayLabel =
+        lang === 'en'
+          ? englishName.charAt(0).toUpperCase() + englishName.slice(1)
+          : alias.length <= 8 && /^[a-z0-9]+$/i.test(alias)
+            ? `${englishName.charAt(0).toUpperCase() + englishName.slice(1)} (${alias.toUpperCase()})`
+            : `${alias.charAt(0).toUpperCase() + alias.slice(1)} · ${englishName}`;
+      pushUnique(`q:${englishName}`, s, {
+        query: englishName,
+        label: displayLabel,
+        source: 'alias',
+      });
+    }
+  }
+
+  return results
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((entry) => entry.match);
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -57,12 +57,25 @@ export function ElementInspector({
 }: ElementInspectorProps) {
   const { lang, isEn, t } = useI18n();
   const [visualMode, setVisualMode] = useState<'bohr' | 'orbital'>('bohr');
+  const bodyScrollRef = useRef<HTMLDivElement>(null);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const callbacksRef = useRef({ onClose, onSelectZ });
+  callbacksRef.current = { onClose, onSelectZ };
+
+  const currentZ = element?.z ?? null;
+
+  // Reset scroll position to top whenever user steps to another element (Z ± 1)
+  useEffect(() => {
+    if (currentZ !== null && bodyScrollRef.current) {
+      bodyScrollRef.current.scrollTop = 0;
+    }
+  }, [currentZ]);
 
   useEffect(() => {
-    if (!element || blocked) return;
+    if (currentZ === null || blocked) return;
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') {
-        onClose();
+        callbacksRef.current.onClose();
         return;
       }
       const target = ev.target as HTMLElement | null;
@@ -75,16 +88,42 @@ export function ElementInspector({
       if (isEditable) return;
 
       if (ev.key === 'ArrowLeft') {
-        onSelectZ(element.z <= 1 ? 118 : element.z - 1);
+        callbacksRef.current.onSelectZ(currentZ <= 1 ? 118 : currentZ - 1);
       } else if (ev.key === 'ArrowRight') {
-        onSelectZ(element.z >= 118 ? 1 : element.z + 1);
+        callbacksRef.current.onSelectZ(currentZ >= 118 ? 1 : currentZ + 1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [element, blocked, onClose, onSelectZ]);
+  }, [currentZ, blocked]);
 
   if (!element) return null;
+
+  const handleTouchStart = (ev: React.TouchEvent<HTMLDivElement>) => {
+    if (ev.touches.length !== 1) {
+      swipeStartRef.current = null;
+      return;
+    }
+    const touch = ev.touches[0];
+    swipeStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleTouchEnd = (ev: React.TouchEvent<HTMLDivElement>) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || ev.changedTouches.length !== 1) return;
+    const touch = ev.changedTouches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    // Trigger Z±1 only on deliberate horizontal swipes so vertical scrolling stays untouched
+    if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 1.45) {
+      if (dx < 0) {
+        onSelectZ(element.z >= 118 ? 1 : element.z + 1);
+      } else {
+        onSelectZ(element.z <= 1 ? 118 : element.z - 1);
+      }
+    }
+  };
 
   const catStyle = CATEGORY_STYLES[element.category];
   const isOneAtm = Math.abs(pressureAtm - 1) < 1e-4;
@@ -98,7 +137,7 @@ export function ElementInspector({
 
   return (
     <div
-      className="safe-modal-pad fixed inset-0 z-50 flex items-center justify-end bg-slate-950/35"
+      className="safe-modal-pad fixed inset-0 z-50 flex items-center justify-end bg-slate-950/38 backdrop-blur-[2px]"
       onClick={(ev) => {
         if (ev.target === ev.currentTarget) onClose();
       }}
@@ -107,14 +146,16 @@ export function ElementInspector({
         role="dialog"
         aria-modal="true"
         aria-label={t(`Chi tiết nguyên tố ${element.iupac}`, `Element details: ${element.iupac}`)}
-        className="glass-strong soft-scroll safe-modal-card flex w-full max-w-[460px] flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100"
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        className="glass-strong soft-scroll safe-modal-card flex w-full max-w-[460px] flex-col overflow-hidden rounded-2xl text-slate-900 dark:text-slate-100"
       >
         {/* Top tinted header */}
         <div
-          className={`flex items-start justify-between gap-4 border-b border-slate-900/10 px-6 py-5 dark:border-white/10 ${catStyle.softBg}`}
+          className={`flex items-start justify-between gap-4 border-b border-slate-900/10 px-5 py-4.5 sm:px-6 sm:py-5 dark:border-white/10 ${catStyle.softBg}`}
         >
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-2xl border border-slate-900/15 bg-white/80 shadow-sm dark:border-white/20 dark:bg-slate-900/70">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="flex h-15 w-15 shrink-0 flex-col items-center justify-center rounded-xl border border-slate-900/15 bg-white/85 shadow-xs dark:border-white/20 dark:bg-slate-900/75">
               <span className="font-mono text-[11px] font-semibold leading-none text-slate-500 tabular-nums dark:text-slate-400">
                 {element.z}
               </span>
@@ -144,16 +185,16 @@ export function ElementInspector({
             type="button"
             onClick={onClose}
             aria-label={t('Đóng chi tiết nguyên tố', 'Close element details')}
-            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-900/10 bg-white/75 text-slate-700 transition-colors hover:bg-white dark:border-white/15 dark:bg-slate-900/60 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-slate-900/10 bg-white/80 text-slate-700 transition-colors hover:bg-white sm:h-9 sm:w-9 dark:border-white/15 dark:bg-slate-900/65 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Scrollable body */}
-        <div className="soft-scroll flex-1 space-y-5 overflow-y-auto px-6 py-5">
+        <div ref={bodyScrollRef} className="soft-scroll flex-1 space-y-5 overflow-y-auto px-5 py-4.5 sm:px-6 sm:py-5">
           {/* Bohr visualizer / Orbital box diagram */}
-          <div className="glass-tonal rounded-2xl p-4 space-y-3">
+          <div className="glass-well rounded-xl p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                 {visualMode === 'bohr'

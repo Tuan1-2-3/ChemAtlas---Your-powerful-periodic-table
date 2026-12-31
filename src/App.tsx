@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BookOpen, Search } from 'lucide-react';
 import type { CalculatorTabId } from './components/CalculatorView';
 import { ElementInspector } from './components/ElementInspector';
@@ -14,6 +14,13 @@ import { LanguageSwitch, useI18n } from './i18n/I18nContext';
 import { ELEMENT_BY_Z } from './data/elements';
 import { DEFAULT_PALETTE_ID, isValidPaletteId } from './data/palettes';
 import type { FormulaActionTarget } from './data/formulas';
+import {
+  computeNavEdgeFade,
+  hasAnyOpenBackTarget,
+  pushViewHistory,
+  resolveBackAction,
+  type BackStackSnapshot,
+} from './utils/navigationBack';
 import {
   getNativeSafeAreaInsets,
   isMaterialYouSupported,
@@ -76,11 +83,17 @@ const QuickSearchModal = lazy(() =>
   import('./components/QuickSearchModal').then((m) => ({ default: m.QuickSearchModal })),
 );
 
+declare global {
+  interface Window {
+    __chematlasHandleBack?: () => boolean;
+  }
+}
+
 function ViewLoadingSkeleton() {
   return (
     <div
       aria-busy="true"
-      className="glass-panel animate-pulse rounded-3xl p-5 sm:p-7"
+      className="glass-panel animate-pulse rounded-2xl p-5 sm:p-7"
     >
       <div className="h-6 w-48 rounded-lg bg-slate-900/10 dark:bg-white/10" />
       <div className="mt-2.5 h-4 w-72 max-w-full rounded-lg bg-slate-900/6 dark:bg-white/6" />
@@ -157,6 +170,7 @@ function getInitialTemperatureUnit(): TemperatureUnit {
 export default function App() {
   const { isEn, t } = useI18n();
   const [view, setView] = useState<AppView>('table');
+  const [viewHistory, setViewHistory] = useState<AppView[]>([]);
   const [overlay, setOverlay] = useState<TableOverlay>('category');
   const [temperatureC, setTemperatureC] = useState<number>(25);
   const [temperatureUnit, setTemperatureUnit] = useState<TemperatureUnit>(getInitialTemperatureUnit);
@@ -165,20 +179,28 @@ export default function App() {
   const [selectedPeriod, setSelectedPeriod] = useState<number | null>(null);
   const [exceptionsOnly, setExceptionsOnly] = useState<boolean>(false);
   const [activeZ, setActiveZ] = useState<number | null>(null);
+  const [themeOpen, setThemeOpen] = useState<boolean>(false);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [searchArmed, setSearchArmed] = useState<boolean>(false);
   const [printOpen, setPrintOpen] = useState<boolean>(false);
   const [printArmed, setPrintArmed] = useState<boolean>(false);
+  const [compoundOverlayOpen, setCompoundOverlayOpen] = useState<boolean>(false);
+  const [closeCompoundOverlaySignal, setCloseCompoundOverlaySignal] = useState<number>(0);
   const [printPrefs, setPrintPrefs] = useState<PrintPreferences>(loadPrintPreferences);
+
   const [balancerReq, setBalancerReq] = useState<{ equation: string; nonce: number } | null>(null);
   const [ionReq, setIonReq] = useState<{ query: string; nonce: number } | null>(null);
   const [cellReq, setCellReq] = useState<{ anion: string; cation: string; nonce: number } | null>(null);
-  const [calcTabReq, setCalcTabReq] = useState<{ tab: CalculatorTabId; nonce: number } | null>(null);
+  const [calcTabReq, setCalcTabReq] = useState<{ tab: CalculatorTabId; formula?: string; nonce: number } | null>(null);
   const [formulaReq, setFormulaReq] = useState<{ query: string; nonce: number } | null>(null);
+  const [compoundReq, setCompoundReq] = useState<{ query: string; cid?: number; nonce: number } | null>(null);
 
   const [themeMode, setThemeMode] = useState<ThemeMode>(getInitialThemeMode);
   const [systemIsDark, setSystemIsDark] = useState<boolean>(getSystemDark);
   const [palette, setPalette] = useState<PaletteId>(getInitialPalette);
+
+  const mobileNavRef = useRef<HTMLElement | null>(null);
+  const mobileNavMaskRef = useRef<HTMLDivElement | null>(null);
 
   const isDark = themeMode === 'auto' ? systemIsDark : themeMode === 'dark';
 
@@ -213,6 +235,148 @@ export default function App() {
     }
     return [];
   });
+
+  // Centralized view switcher: records history & smoothly scrolls to top (fixes Bug #6)
+  const navigateToView = useCallback((nextView: AppView, opts?: { skipScroll?: boolean }) => {
+    setView((curr) => {
+      if (curr === nextView) return curr;
+      setViewHistory((prev) => pushViewHistory(prev, curr, nextView));
+      return nextView;
+    });
+    if (!opts?.skipScroll) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
+
+  // Mobile nav continuous fade-edge calculation (zero re-renders) & active-tab auto-centering
+  const updateMobileNavFade = useCallback(() => {
+    const nav = mobileNavRef.current;
+    const maskEl = mobileNavMaskRef.current;
+    if (!nav || !maskEl) return;
+    const fade = computeNavEdgeFade(nav.scrollLeft, nav.clientWidth, nav.scrollWidth);
+    maskEl.style.setProperty('--nav-edge-l', String(fade.leftEdgeAlpha));
+    maskEl.style.setProperty('--nav-mid-l', String(fade.leftMidAlpha));
+    maskEl.style.setProperty('--nav-edge-r', String(fade.rightEdgeAlpha));
+    maskEl.style.setProperty('--nav-mid-r', String(fade.rightMidAlpha));
+  }, []);
+
+  useEffect(() => {
+    const nav = mobileNavRef.current;
+    if (!nav) return;
+    updateMobileNavFade();
+    const activeBtn = nav.querySelector<HTMLButtonElement>('[aria-current="page"]');
+    activeBtn?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    let rafId = 0;
+    const scheduleUpdate = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        updateMobileNavFade();
+      });
+    };
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleUpdate) : null;
+    ro?.observe(nav);
+    nav.addEventListener('scroll', scheduleUpdate, { passive: true });
+    window.addEventListener('resize', scheduleUpdate, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      nav.removeEventListener('scroll', scheduleUpdate);
+      window.removeEventListener('resize', scheduleUpdate);
+    };
+  }, [view, isEn, updateMobileNavFade]);
+
+  // Unified Back stack snapshot ref for Android OnBackPressedCallback & browser popstate
+  const backSnapshotRef = useRef<BackStackSnapshot>({
+    compoundOverlayOpen: false,
+    themeOpen: false,
+    searchOpen: false,
+    printOpen: false,
+    elementInspectorOpen: false,
+    currentView: 'table',
+    viewHistory: [],
+  });
+
+  backSnapshotRef.current = {
+    compoundOverlayOpen,
+    themeOpen,
+    searchOpen,
+    printOpen,
+    elementInspectorOpen: activeZ !== null,
+    currentView: view,
+    viewHistory,
+  };
+
+  const handleBackAction = useCallback((): boolean => {
+    const resolution = resolveBackAction(backSnapshotRef.current);
+    if (resolution.kind === 'exit') return false;
+
+    switch (resolution.kind) {
+      case 'close-search':
+        setSearchOpen(false);
+        break;
+      case 'close-print':
+        setPrintOpen(false);
+        break;
+      case 'close-theme':
+        setThemeOpen(false);
+        break;
+      case 'close-compound-overlay':
+        setCloseCompoundOverlaySignal((n) => n + 1);
+        setCompoundOverlayOpen(false);
+        break;
+      case 'close-element':
+        setActiveZ(null);
+        break;
+      case 'navigate':
+        setViewHistory(resolution.nextHistory);
+        setView(resolution.nextView);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        break;
+    }
+    return true;
+  }, []);
+
+  // Expose Android WebView bridge hook
+  useEffect(() => {
+    window.__chematlasHandleBack = handleBackAction;
+    return () => {
+      delete window.__chematlasHandleBack;
+    };
+  }, [handleBackAction]);
+
+  // Browser history sentinel so mobile web Back closes modals / returns to previous tab cleanly
+  const hasBackTarget = hasAnyOpenBackTarget(backSnapshotRef.current);
+  const sentinelArmedRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.history?.pushState) return;
+    if (hasBackTarget && !sentinelArmedRef.current) {
+      try {
+        window.history.pushState({ chematlasGuard: true }, '');
+        sentinelArmedRef.current = true;
+      } catch {
+        // Ignore restricted history APIs
+      }
+    }
+  }, [hasBackTarget]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      sentinelArmedRef.current = false;
+      const handled = handleBackAction();
+      if (handled && hasAnyOpenBackTarget(backSnapshotRef.current)) {
+        try {
+          window.history.pushState({ chematlasGuard: true }, '');
+          sentinelArmedRef.current = true;
+        } catch {
+          // Ignore
+        }
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [handleBackAction]);
 
   // Listen for live OS/device light-dark theme changes
   useEffect(() => {
@@ -249,8 +413,9 @@ export default function App() {
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     applyThemeDomState(palette, isDark);
+    document.documentElement.style.backgroundColor = '';
     try {
       window.localStorage.setItem('pt-theme-mode', themeMode);
       window.localStorage.setItem('pt-theme', isDark ? 'dark' : 'light');
@@ -275,11 +440,6 @@ export default function App() {
       window.removeEventListener(NATIVE_PALETTE_CHANGE_EVENT, onNativePaletteChange);
     };
   }, [palette, isDark]);
-
-  // Clear inline critical boot background once stylesheet rules control canvas
-  useEffect(() => {
-    document.documentElement.style.backgroundColor = '';
-  }, []);
 
   useEffect(() => {
     try {
@@ -351,19 +511,19 @@ export default function App() {
   const handleFocusPeriod = (period: number) => {
     setSelectedPeriod(period);
     setSelectedCategory(null);
-    setView('table');
+    navigateToView('table');
   };
 
   const handleFocusCategory = (category: ElementCategory) => {
     setSelectedCategory(category);
     setSelectedPeriod(null);
     setOverlay('category');
-    setView('table');
+    navigateToView('table');
   };
 
   const handleOpenTableOverlay = (nextOverlay: TableOverlay) => {
     setOverlay(nextOverlay);
-    setView('table');
+    navigateToView('table');
   };
 
   const handleTryTemperature = (tempC: number) => {
@@ -372,8 +532,7 @@ export default function App() {
     setPressureAtm(1);
     setSelectedCategory(null);
     setSelectedPeriod(null);
-    setView('table');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigateToView('table');
   };
 
   const handleTryExceptions = () => {
@@ -381,8 +540,7 @@ export default function App() {
     setSelectedCategory(null);
     setSelectedPeriod(null);
     setExceptionsOnly(true);
-    setView('table');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigateToView('table');
   };
 
   const handleTryComparePair = (pair: [number, number]) => {
@@ -393,41 +551,48 @@ export default function App() {
       }
       return merged;
     });
-    setView('compare');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigateToView('compare');
+  };
+
+  const handleTryCompound = (query: string, cid?: number) => {
+    setCompoundReq({ query, cid, nonce: Date.now() });
+    navigateToView('compounds');
+  };
+
+  const handleCalculateFormula = (formula: string) => {
+    setCalcTabReq({ tab: 'molar', formula, nonce: Date.now() });
+    navigateToView('calculator');
   };
 
   const handleTryBalancer = (equation: string) => {
     setBalancerReq({ equation, nonce: Date.now() });
-    setView('balancer');
+    navigateToView('balancer');
   };
 
   const handleTrySolubility = (anion: string, cation: string) => {
     setCellReq({ anion, cation, nonce: Date.now() });
-    setView('appendix');
+    navigateToView('appendix');
   };
 
   const handleSelectIon = (ionName: string) => {
     setIonReq({ query: ionName, nonce: Date.now() });
-    setView('appendix');
+    navigateToView('appendix');
   };
 
   const handleApplyFormula = (target: FormulaActionTarget) => {
     if (target === 'balancer') {
-      setView('balancer');
+      navigateToView('balancer');
     } else if (target === 'appendix') {
-      setView('appendix');
+      navigateToView('appendix');
     } else {
       setCalcTabReq({ tab: target, nonce: Date.now() });
-      setView('calculator');
+      navigateToView('calculator');
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSelectFormula = (query: string) => {
     setFormulaReq({ query, nonce: Date.now() });
-    setView('formulas');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigateToView('formulas');
   };
 
   const handleChangeThemeMode = (
@@ -458,28 +623,17 @@ export default function App() {
     });
   };
 
-  const appearanceControl = (
-    <ThemePopover
-      themeMode={themeMode}
-      onChangeThemeMode={handleChangeThemeMode}
-      systemIsDark={systemIsDark}
-      isDark={isDark}
-      palette={palette}
-      onChangePalette={handleChangePalette}
-    />
-  );
-
   return (
     <>
       <div className="screen-only min-h-screen">
-      {/* Full-bleed Liquid Glass Top Bar (fills seamlessly behind status bar) */}
+      {/* Full-bleed Liquid Glass Top Bar (unified global chrome) */}
       <header className="glass-header no-print sticky top-0 z-40 w-full safe-pt-header">
         <div className="mx-auto max-w-[1440px] px-3 pt-2.5 pb-2 sm:px-5 sm:py-2.5">
-          <div className="flex items-center justify-between gap-2 sm:gap-8">
+          <div className="flex items-center justify-between gap-2 sm:gap-5">
             {/* Zone 1: Periodic-tile brand emblem + ChemAtlas wordmark */}
             <button
               type="button"
-              onClick={() => setView('table')}
+              onClick={() => navigateToView('table')}
               aria-label={t('ChemAtlas — Về Bảng tuần hoàn', 'ChemAtlas — Back to Periodic Table')}
               className="group inline-flex cursor-pointer items-center gap-2 font-display text-[15px] font-bold tracking-[-0.02em] text-slate-950 whitespace-nowrap shrink-0 sm:text-lg dark:text-white"
             >
@@ -500,7 +654,7 @@ export default function App() {
             {/* Zone 2 (desktop): 9 clean single-line nav links */}
             <nav
               aria-label={t('Điều hướng chính', 'Main navigation')}
-              className="hidden items-center gap-2 xl:gap-3.5 lg:flex"
+              className="hidden items-center gap-2 xl:gap-3 lg:flex"
             >
               {NAV_ITEMS.map((item) => {
                 const active = view === item.id;
@@ -508,9 +662,9 @@ export default function App() {
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setView(item.id)}
+                    onClick={() => navigateToView(item.id)}
                     aria-current={active ? 'page' : undefined}
-                    className={`relative cursor-pointer py-1 text-[13px] xl:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    className={`relative cursor-pointer py-1 text-[13px] xl:text-[13.5px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                       active
                         ? 'accent-text'
                         : 'text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white'
@@ -533,71 +687,91 @@ export default function App() {
               })}
             </nav>
 
-            {/* Zone 3: VI/EN Switch + Guide + Primary Search action */}
+            {/* Zone 3: Unified Global Utilities (VI/EN + Material You Theme + Guide + Command Search) */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <LanguageSwitch />
+              <ThemePopover
+                themeMode={themeMode}
+                onChangeThemeMode={handleChangeThemeMode}
+                systemIsDark={systemIsDark}
+                isDark={isDark}
+                palette={palette}
+                onChangePalette={handleChangePalette}
+                compact
+                open={themeOpen}
+                onOpenChange={setThemeOpen}
+              />
               <button
                 type="button"
-                onClick={() => setView('guide')}
+                onClick={() => navigateToView('guide')}
                 aria-current={view === 'guide' ? 'page' : undefined}
                 aria-label={t('Hướng dẫn sử dụng trang web', 'User guide')}
                 title={t('Hướng dẫn sử dụng', 'User guide')}
-                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl border px-2 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 sm:h-9 sm:px-2.5 xl:px-3 sm:text-xs ${
+                className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center gap-1.5 rounded-xl border text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 sm:h-9 sm:w-auto sm:px-2.5 sm:text-xs ${
                   view === 'guide'
                     ? 'accent-btn border-transparent shadow-sm'
-                    : 'border-slate-900/12 bg-white/70 text-slate-800 hover:bg-white dark:border-white/15 dark:bg-slate-800/70 dark:text-slate-100 dark:hover:bg-slate-800'
+                    : 'glass-control text-slate-800 dark:text-slate-100'
                 }`}
               >
                 <BookOpen className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden sm:inline lg:hidden xl:inline">{t('Hướng dẫn', 'Guide')}</span>
+                <span className="hidden sm:inline lg:hidden 2xl:inline">{t('Hướng dẫn', 'Guide')}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
-                aria-label={t('Tìm kiếm nhanh nguyên tố', 'Quick search elements')}
-                className="accent-btn inline-flex h-8 cursor-pointer items-center gap-2 rounded-xl px-2.5 text-xs font-semibold shadow-sm whitespace-nowrap shrink-0 sm:h-9 sm:px-3 xl:px-3.5"
+                aria-label={t('Tìm kiếm nhanh nguyên tố, hợp chất và công thức', 'Quick search elements, compounds, and formulas')}
+                title={t('Tìm kiếm nhanh (Ctrl/Cmd + K)', 'Quick search (Ctrl/Cmd + K)')}
+                className="accent-btn inline-flex h-8 w-8 cursor-pointer items-center justify-center gap-2 rounded-xl text-xs font-semibold shadow-sm whitespace-nowrap shrink-0 sm:h-9 sm:w-auto sm:px-3 xl:px-3.5"
               >
-                <Search className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">{t('Tìm kiếm', 'Search')}</span>
+                <Search className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden xl:inline">{t('Tìm nhanh', 'Search')}</span>
+                <kbd className="hidden rounded border border-white/25 bg-black/15 px-1.5 py-0.5 font-mono text-[10px] leading-none font-semibold xl:inline">
+                  ⌘K
+                </kbd>
               </button>
             </div>
           </div>
 
-          {/* Mobile/tablet 8-item single-line scrollable navigation bar */}
-          <nav
-            aria-label={t('Điều hướng di động', 'Mobile navigation')}
-            className="no-scrollbar mt-1.5 flex items-center gap-1 overflow-x-auto border-t border-slate-900/8 pt-1 lg:hidden dark:border-white/10"
-          >
-            {NAV_ITEMS.map((item) => {
-              const active = view === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setView(item.id)}
-                  aria-current={active ? 'page' : undefined}
-                  className={`relative cursor-pointer px-2.5 py-1.5 text-center text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'accent-text'
-                      : 'text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  {isEn ? item.shortLabelEn : item.shortLabel}
-                  {item.id === 'compare' && compareList.length > 0 && (
-                    <span className="ml-0.5 font-mono text-[9.5px] opacity-75 tabular-nums">
-                      ({compareList.length})
-                    </span>
-                  )}
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="accent-bg absolute right-2 bottom-0 left-2 h-[2px] rounded-full"
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+          {/* Mobile/tablet 9-item single-line scrollable navigation bar with auto-centering & smooth edge dissolve */}
+          <div className="mt-1.5 -mx-3 border-t border-slate-900/8 pt-1 sm:-mx-5 lg:hidden dark:border-white/10">
+            <div ref={mobileNavMaskRef} className="nav-fade-mask">
+              <nav
+                ref={mobileNavRef}
+                aria-label={t('Điều hướng di động', 'Mobile navigation')}
+                className="no-scrollbar flex items-center gap-1 overflow-x-auto px-3 sm:px-5"
+              >
+                {NAV_ITEMS.map((item) => {
+                  const active = view === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => navigateToView(item.id)}
+                      aria-current={active ? 'page' : undefined}
+                      className={`relative cursor-pointer px-2.5 py-1.5 text-center text-[11.5px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'accent-text'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {isEn ? item.shortLabelEn : item.shortLabel}
+                      {item.id === 'compare' && compareList.length > 0 && (
+                        <span className="ml-0.5 font-mono text-[9.5px] opacity-75 tabular-nums">
+                          ({compareList.length})
+                        </span>
+                      )}
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="accent-bg absolute right-2 bottom-0 left-2 h-[2px] rounded-full"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -623,7 +797,6 @@ export default function App() {
             compareList={compareList}
             onOpenElement={(z) => setActiveZ(z)}
             onOpenPrint={() => setPrintOpen(true)}
-            appearanceControl={appearanceControl}
           />
         )}
 
@@ -634,7 +807,6 @@ export default function App() {
                 compareList={compareList}
                 onToggleCompare={toggleCompare}
                 onOpenElement={(z) => setActiveZ(z)}
-                appearanceControl={appearanceControl}
               />
             )}
 
@@ -643,12 +815,16 @@ export default function App() {
                 compareList={compareList}
                 onToggleCompare={toggleCompare}
                 onOpenElement={(z) => setActiveZ(z)}
-                appearanceControl={appearanceControl}
               />
             )}
 
             {view === 'compounds' && (
-              <CompoundsView appearanceControl={appearanceControl} />
+              <CompoundsView
+                initialCompoundRequest={compoundReq}
+                onCalculateFormula={handleCalculateFormula}
+                onOverlayOpenChange={setCompoundOverlayOpen}
+                closeOverlaySignal={closeCompoundOverlaySignal}
+              />
             )}
 
             {view === 'balancer' && (
@@ -657,7 +833,6 @@ export default function App() {
                 onPushHistory={pushEqHistory}
                 onClearHistory={() => setEqHistory([])}
                 onOpenElement={(z) => setActiveZ(z)}
-                toolbarTrailing={appearanceControl}
                 initialEquationRequest={balancerReq}
               />
             )}
@@ -665,11 +840,7 @@ export default function App() {
             {view === 'calculator' && (
               <CalculatorView
                 onOpenElement={(z) => setActiveZ(z)}
-                onNavigateView={(nextView) => {
-                  setView(nextView);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                appearanceControl={appearanceControl}
+                onNavigateView={(nextView) => navigateToView(nextView)}
                 initialTabRequest={calcTabReq}
               />
             )}
@@ -677,11 +848,7 @@ export default function App() {
             {view === 'formulas' && (
               <FormulasView
                 onApplyFormula={handleApplyFormula}
-                onOpenCalculator={() => {
-                  setView('calculator');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                appearanceControl={appearanceControl}
+                onOpenCalculator={() => navigateToView('calculator')}
                 initialQueryRequest={formulaReq}
               />
             )}
@@ -689,7 +856,6 @@ export default function App() {
             {view === 'practice' && (
               <PracticeView
                 onOpenElement={(z) => setActiveZ(z)}
-                appearanceControl={appearanceControl}
               />
             )}
 
@@ -697,7 +863,6 @@ export default function App() {
               <AppendixView
                 onOpenElement={(z) => setActiveZ(z)}
                 onOpenTableOverlay={handleOpenTableOverlay}
-                appearanceControl={appearanceControl}
                 initialIonQuery={ionReq}
                 initialCellRequest={cellReq}
               />
@@ -705,18 +870,15 @@ export default function App() {
 
             {view === 'guide' && (
               <GuideView
-                onNavigateView={(nextView) => {
-                  setView(nextView);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
+                onNavigateView={(nextView) => navigateToView(nextView)}
                 onOpenSearch={() => setSearchOpen(true)}
                 onTryTemperature={handleTryTemperature}
                 onTryExceptions={handleTryExceptions}
                 onTryElement={(z) => setActiveZ(z)}
                 onTryComparePair={handleTryComparePair}
+                onTryCompound={handleTryCompound}
                 onTryBalancer={handleTryBalancer}
                 onTrySolubility={handleTrySolubility}
-                appearanceControl={appearanceControl}
               />
             )}
           </Suspense>
@@ -735,7 +897,7 @@ export default function App() {
         onToggleCompare={toggleCompare}
         onFocusPeriod={handleFocusPeriod}
         onFocusCategory={handleFocusCategory}
-        blocked={searchOpen || printOpen}
+        blocked={searchOpen || printOpen || themeOpen}
       />
 
       {/* Quick Search Palette */}
@@ -745,7 +907,8 @@ export default function App() {
             open={searchOpen}
             onClose={() => setSearchOpen(false)}
             onSelectElement={(z) => setActiveZ(z)}
-            onNavigateView={(nextView) => setView(nextView)}
+            onSelectCompound={handleTryCompound}
+            onNavigateView={(nextView) => navigateToView(nextView)}
             onSelectIon={handleSelectIon}
             onSelectFormula={handleSelectFormula}
           />

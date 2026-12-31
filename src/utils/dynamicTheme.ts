@@ -290,6 +290,7 @@ export function deriveDynamicThemeBundle(payload: NativeMaterialYouPayload): Dyn
       swatchLight: lightPrimary,
       swatchSecondary: a2_200,
       swatchDark: darkPrimary,
+      canvasLight,
       canvasDark,
     },
   };

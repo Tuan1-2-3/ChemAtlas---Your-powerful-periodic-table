@@ -11,6 +11,8 @@ export interface PaletteMeta {
   swatchSecondary: string;
   /** Dark-mode primary swatch shown in the picker */
   swatchDark: string;
+  /** Light-mode canvas background for native Android window surface sync */
+  canvasLight: string;
   /** Dark-mode canvas background for system browser chrome / theme-color */
   canvasDark: string;
 }
@@ -23,7 +25,8 @@ export const MATERIAL_PALETTES: ReadonlyArray<PaletteMeta> = [
     subtitle: 'Ocean Blue',
     swatchLight: '#1d4ed8',
     swatchSecondary: '#60a5fa',
-    swatchDark: '#60a5fa',
+    swatchDark: '#93c5fd',
+    canvasLight: '#eef3f9',
     canvasDark: '#090f1d',
   },
   {
@@ -33,7 +36,8 @@ export const MATERIAL_PALETTES: ReadonlyArray<PaletteMeta> = [
     subtitle: 'Emerald',
     swatchLight: '#047857',
     swatchSecondary: '#34d399',
-    swatchDark: '#34d399',
+    swatchDark: '#6ee7b7',
+    canvasLight: '#edf6f3',
     canvasDark: '#081512',
   },
   {
@@ -44,6 +48,7 @@ export const MATERIAL_PALETTES: ReadonlyArray<PaletteMeta> = [
     swatchLight: '#6d28d9',
     swatchSecondary: '#a78bfa',
     swatchDark: '#c4b5fd',
+    canvasLight: '#f3f0fa',
     canvasDark: '#110c1e',
   },
   {
@@ -54,6 +59,7 @@ export const MATERIAL_PALETTES: ReadonlyArray<PaletteMeta> = [
     swatchLight: '#be123c',
     swatchSecondary: '#fb7185',
     swatchDark: '#fda4af',
+    canvasLight: '#faf0f3',
     canvasDark: '#190c12',
   },
   {
@@ -63,7 +69,8 @@ export const MATERIAL_PALETTES: ReadonlyArray<PaletteMeta> = [
     subtitle: 'Amber',
     swatchLight: '#b45309',
     swatchSecondary: '#fbbf24',
-    swatchDark: '#fbbf24',
+    swatchDark: '#fde68a',
+    canvasLight: '#f8f3eb',
     canvasDark: '#171108',
   },
   {
@@ -74,6 +81,7 @@ export const MATERIAL_PALETTES: ReadonlyArray<PaletteMeta> = [
     swatchLight: '#0f766e',
     swatchSecondary: '#2dd4bf',
     swatchDark: '#5eead4',
+    canvasLight: '#ecf6f6',
     canvasDark: '#071517',
   },
   {
@@ -84,6 +92,7 @@ export const MATERIAL_PALETTES: ReadonlyArray<PaletteMeta> = [
     swatchLight: '#4338ca',
     swatchSecondary: '#818cf8',
     swatchDark: '#a5b4fc',
+    canvasLight: '#eff1fa',
     canvasDark: '#0c0e1f',
   },
   {
@@ -94,6 +103,7 @@ export const MATERIAL_PALETTES: ReadonlyArray<PaletteMeta> = [
     swatchLight: '#334155',
     swatchSecondary: '#94a3b8',
     swatchDark: '#e2e8f0',
+    canvasLight: '#f1f2f4',
     canvasDark: '#0e1014',
   },
 ];
@@ -107,7 +117,8 @@ export const DYNAMIC_PALETTE_META: PaletteMeta = {
   subtitle: 'Android 12+',
   swatchLight: '#1d4ed8',
   swatchSecondary: '#60a5fa',
-  swatchDark: '#60a5fa',
+  swatchDark: '#93c5fd',
+  canvasLight: '#eef3f9',
   canvasDark: '#090f1d',
 };
 

@@ -13,7 +13,6 @@ import {
   buildApiUrl,
   canUseAiQuizEndpoint,
   getEffectiveApiBaseUrl,
-  normalizeApiBaseUrl,
 } from './platform';
 
 const ENV_API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL as string | undefined) ?? '';
@@ -22,56 +21,62 @@ export function getConfiguredApiBaseUrl(): string {
   return getEffectiveApiBaseUrl(undefined, ENV_API_BASE_URL);
 }
 
-export async function testAiServerHealth(
-  candidateUrl: string,
-  lang: 'vi' | 'en',
-  signal?: AbortSignal,
-): Promise<{ ok: boolean; baseUrl?: string; message?: string }> {
-  const normalized = normalizeApiBaseUrl(candidateUrl);
-  if (!normalized) {
-    return {
-      ok: false,
-      message:
-        lang === 'en'
-          ? 'Please enter a valid http:// or https:// server URL.'
-          : 'Vui lòng nhập URL máy chủ hợp lệ bắt đầu bằng https:// hoặc http://.',
-    };
-  }
-
-  const res = await fetchJsonWithTimeout<{ ok?: boolean; service?: string }>(
-    buildApiUrl('/api/health', normalized),
-    { signal },
-    7000,
-  );
-  if (res.ok && res.data?.ok && res.data?.service === 'chematlas-api') {
-    return { ok: true, baseUrl: normalized };
-  }
-
-  if (res.status === 401 || res.status === 403 || res.status === 404) {
-    return {
-      ok: false,
-      message:
-        lang === 'en'
-          ? `Server responded HTTP ${res.status}. Make sure you deployed ChemAtlas publicly with /api/health enabled.`
-          : `Máy chủ trả về mã ${res.status}. Hãy dùng URL ChemAtlas đã Publish/Deploy công khai có bật /api/health.`,
-    };
-  }
-
-  return {
-    ok: false,
-    message:
-      lang === 'en'
-        ? 'Could not reach the ChemAtlas AI server. Check your URL or internet connection.'
-        : 'Không kết nối được tới máy chủ AI ChemAtlas. Hãy kiểm tra lại URL hoặc mạng.',
-  };
-}
-
 const PUBCHEM_BASE = 'https://pubchem.ncbi.nlm.nih.gov/rest';
 const ALLOWED_WIKI_HOSTS = ['wikipedia.org', 'wikimedia.org'] as const;
+const MAX_CLIENT_CACHE_ENTRIES = 80;
 
-const recordCacheByQuery = new Map<string, CompoundRecord>();
-const recordCacheByCid = new Map<number, CompoundRecord>();
-const aiSummaryCache = new Map<string, CompoundAiSummary>();
+class BoundedLruCache<K, V> {
+  private readonly map = new Map<K, V>();
+  private readonly maxEntries: number;
+
+  constructor(maxEntries: number) {
+    this.maxEntries = maxEntries;
+  }
+
+  get(key: K): V | undefined {
+    const value = this.map.get(key);
+    if (value === undefined) return undefined;
+    this.map.delete(key);
+    this.map.set(key, value);
+    return value;
+  }
+
+  set(key: K, value: V): void {
+    if (this.map.has(key)) this.map.delete(key);
+    if (this.map.size >= this.maxEntries) {
+      const oldestKey = this.map.keys().next().value;
+      if (oldestKey !== undefined) this.map.delete(oldestKey);
+    }
+    this.map.set(key, value);
+  }
+
+  get size(): number {
+    return this.map.size;
+  }
+
+  clear(): void {
+    this.map.clear();
+  }
+}
+
+const recordCacheByQuery = new BoundedLruCache<string, CompoundRecord>(MAX_CLIENT_CACHE_ENTRIES);
+const recordCacheByCid = new BoundedLruCache<number, CompoundRecord>(MAX_CLIENT_CACHE_ENTRIES);
+const aiSummaryCache = new BoundedLruCache<string, CompoundAiSummary>(MAX_CLIENT_CACHE_ENTRIES);
+
+export function clearCompoundApiCaches(): void {
+  recordCacheByQuery.clear();
+  recordCacheByCid.clear();
+  aiSummaryCache.clear();
+  cidPreviewCache.clear();
+}
+
+export function getCompoundCacheStats(): { queries: number; cids: number; aiSummaries: number } {
+  return {
+    queries: recordCacheByQuery.size,
+    cids: recordCacheByCid.size,
+    aiSummaries: aiSummaryCache.size,
+  };
+}
 
 async function fetchJsonWithTimeout<T>(
   url: string,
@@ -109,12 +114,22 @@ async function fetchJsonWithTimeout<T>(
   }
 }
 
+export interface CompoundCidPreview {
+  cid: number;
+  title: string;
+  molecularFormula: string;
+}
+
+const cidPreviewCache = new BoundedLruCache<number, CompoundCidPreview | null>(MAX_CLIENT_CACHE_ENTRIES);
+
 export async function fetchPubChemAutocomplete(
   rawQuery: string,
   signal?: AbortSignal,
 ): Promise<string[]> {
   const query = normalizeCompoundQuery(rawQuery);
   if (query.length < 2) return [];
+  // Never hit PubChem name/CAS autocomplete for direct CID inputs (e.g. "CID 2244" returns unrelated CAS "2244-60-2")
+  if (parseDirectCidQuery(query) !== null) return [];
   const lookup = resolveLocalAlias(query) ?? query;
   const url = `${PUBCHEM_BASE}/autocomplete/compound/${encodeURIComponent(lookup)}/json?limit=6`;
   const res = await fetchJsonWithTimeout<{
@@ -144,22 +159,74 @@ interface PubChemPropertyTable {
   };
 }
 
+const PUBCHEM_CORE_PROPS = [
+  'Title',
+  'IUPACName',
+  'MolecularFormula',
+  'MolecularWeight',
+  'ExactMass',
+  'CanonicalSMILES',
+  'ConnectivitySMILES',
+  'XLogP',
+  'TPSA',
+  'HBondDonorCount',
+  'HBondAcceptorCount',
+  'Charge',
+].join(',');
+
+export function parseDirectCidQuery(raw: string): number | null {
+  const m = /^(?:(?:pubchem\s+)?cid[:\s#-]*)?(\d{1,9})$/i.exec(raw.trim());
+  if (!m) return null;
+  const cid = Number(m[1]);
+  return Number.isInteger(cid) && cid > 0 ? cid : null;
+}
+
+export async function fetchPubChemCidPreview(
+  cid: number,
+  signal?: AbortSignal,
+): Promise<CompoundCidPreview | null> {
+  if (!Number.isInteger(cid) || cid <= 0) return null;
+  const cachedRecord = recordCacheByCid.get(cid);
+  if (cachedRecord) {
+    return {
+      cid: cachedRecord.cid,
+      title: cachedRecord.title,
+      molecularFormula: cachedRecord.molecularFormula,
+    };
+  }
+  const cachedPreview = cidPreviewCache.get(cid);
+  if (cachedPreview !== undefined) return cachedPreview;
+
+  const url = `${PUBCHEM_BASE}/pug/compound/cid/${cid}/property/Title,MolecularFormula,IUPACName/JSON`;
+  const res = await fetchJsonWithTimeout<PubChemPropertyTable>(url, { signal }, 6000);
+  const prop = res.ok ? res.data?.PropertyTable?.Properties?.[0] ?? null : null;
+  if (!prop) {
+    if (res.status === 404) cidPreviewCache.set(cid, null);
+    return null;
+  }
+  const preview: CompoundCidPreview = {
+    cid,
+    title: prop.Title?.trim() || prop.IUPACName?.trim() || `CID ${cid}`,
+    molecularFormula: prop.MolecularFormula?.trim() || '',
+  };
+  cidPreviewCache.set(cid, preview);
+  return preview;
+}
+
+async function fetchPubChemCoreByCid(cid: number, signal?: AbortSignal) {
+  const url = `${PUBCHEM_BASE}/pug/compound/cid/${cid}/property/${PUBCHEM_CORE_PROPS}/JSON`;
+  const res = await fetchJsonWithTimeout<PubChemPropertyTable>(url, { signal }, 12000);
+  if (!res.ok) return { status: res.status, prop: null };
+  const prop = res.data?.PropertyTable?.Properties?.[0] ?? null;
+  return { status: res.status, prop };
+}
+
 async function fetchPubChemCore(query: string, signal?: AbortSignal) {
-  const props = [
-    'Title',
-    'IUPACName',
-    'MolecularFormula',
-    'MolecularWeight',
-    'ExactMass',
-    'CanonicalSMILES',
-    'ConnectivitySMILES',
-    'XLogP',
-    'TPSA',
-    'HBondDonorCount',
-    'HBondAcceptorCount',
-    'Charge',
-  ].join(',');
-  const url = `${PUBCHEM_BASE}/pug/compound/name/${encodeURIComponent(query)}/property/${props}/JSON`;
+  const directCid = parseDirectCidQuery(query);
+  if (directCid !== null) {
+    return fetchPubChemCoreByCid(directCid, signal);
+  }
+  const url = `${PUBCHEM_BASE}/pug/compound/name/${encodeURIComponent(query)}/property/${PUBCHEM_CORE_PROPS}/JSON`;
   const res = await fetchJsonWithTimeout<PubChemPropertyTable>(url, { signal }, 12000);
   if (!res.ok) return { status: res.status, prop: null };
   const prop = res.data?.PropertyTable?.Properties?.[0] ?? null;
@@ -296,10 +363,11 @@ export async function lookupCompound(
   if (cached) return cached;
 
   const candidate = resolveLocalAlias(normalized) ?? normalized;
+  const directCid = parseDirectCidQuery(candidate);
   let core = await fetchPubChemCore(candidate, signal);
 
-  if (!core.prop && core.status === 404) {
-    // Ask server AI to translate Vietnamese/colloquial name into PubChem English name
+  // PubChem returns 404 (not found) OR 400 (malformed Unicode/Vietnamese query); trigger AI resolver for text queries only.
+  if (directCid === null && !core.prop && (core.status === 404 || core.status === 400)) {
     const aiEnglish = await resolveNameViaServer(normalized, lang, signal);
     if (aiEnglish && aiEnglish.toLowerCase() !== candidate.toLowerCase()) {
       core = await fetchPubChemCore(aiEnglish, signal);
@@ -427,7 +495,6 @@ export async function fetchCompoundAiSummary(
 ): Promise<{
   summary: CompoundAiSummary | null;
   status: 'ready' | 'unavailable';
-  needsServerConfig?: boolean;
   errorMessage?: string;
 }> {
   const key = `${record.cid}:${lang}`;
@@ -441,11 +508,10 @@ export async function fetchCompoundAiSummary(
     return {
       summary: null,
       status: 'unavailable',
-      needsServerConfig: true,
       errorMessage:
         lang === 'en'
-          ? 'AI summary requires connecting your ChemAtlas web server URL. Showing PubChem & Wikipedia data.'
-          : 'Bản app Android offline chưa gắn URL máy chủ AI. Đang hiển thị dữ liệu gốc từ PubChem & Wikipedia.',
+          ? 'AI summary service is unavailable right now. Showing PubChem & Wikipedia data.'
+          : 'Không kết nối được dịch vụ tóm tắt AI lúc này. Đang hiển thị dữ liệu gốc từ PubChem & Wikipedia.',
     };
   }
 

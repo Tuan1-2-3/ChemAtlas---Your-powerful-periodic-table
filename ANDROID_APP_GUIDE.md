@@ -12,7 +12,7 @@ Nếu bạn đang làm việc trên **Google AI Studio** và đã đồng bộ v
 2. Mở kho GitHub trên trình duyệt (điện thoại hay máy tính đều được) → vào tab **Actions**.
 3. Chọn workflow **Build Android APK / AAB (ChemAtlas)**:
    - Mỗi lần bạn push lên nhánh `main` / `master`, GitHub sẽ tự động chạy build (~2–3 phút).
-   - Hoặc bạn bấm nút **Run workflow** bất cứ lúc nào (có thể nhập `api_base_url` nếu muốn bản APK dùng được cả tính năng **Tạo bằng AI** từ xa, hoặc bỏ trống để đóng gói APK offline 100%).
+   - Hoặc bạn bấm nút **Run workflow** bất cứ lúc nào (mặc định trỏ sẵn máy chủ AI tới `https://chematlas.ai.studio`, bạn có thể ghi đè `api_base_url` nếu tự triển khai server riêng).
 4. Khi chạy xong (dấu tích xanh ✅), cuộn xuống mục **Artifacts** → bấm tải **`ChemAtlas-Android-...`** → giải nén sẽ thấy file **`ChemAtlas-debug.apk`**.
 5. Mở file `.apk` trên điện thoại Android để cài trực tiếp (chọn *Cho phép cài từ nguồn này / Chrome / Files* nếu Android hỏi).
 
@@ -37,10 +37,9 @@ Dự án **ChemAtlas** đã được chuẩn bị sẵn các phần nền tảng
   - Khi chạy bên trong vỏ ứng dụng Capacitor Android, app tự động bỏ qua `registerSW()` vì toàn bộ mã nguồn, dữ liệu 118 nguyên tố và font KaTeX đã nằm sẵn trong file APK.
 - **Nhận diện & Bộ biểu tượng (Icons) sẵn sàng**:
   - `public/pwa-512x512.png`, `public/pwa-maskable-512x512.png`, `public/pwa-192x192.png`, `public/icon.svg` đã đồng bộ tên **ChemAtlas** trong `vite.config.ts` và `index.html`.
-- **Hỗ trợ gọi máy chủ AI Quiz từ APK (`VITE_API_BASE_URL` & CORS trong `server.ts`)**:
+- **Hỗ trợ gọi máy chủ AI từ APK (mặc định `https://chematlas.ai.studio` & CORS trong `server.ts`)**:
   - Tất cả tính năng cốt lõi (Bảng 118 nguyên tố, Sổ tay, So sánh, Cân bằng phương trình, Máy tính hóa học, Công thức, Phụ lục, Flashcard, Trắc nghiệm cơ bản offline) chạy **100% không cần mạng**.
-  - Riêng nút **Tạo bằng AI** cần gọi máy chủ Node/Express có gắn `GEMINI_API_KEY`. Dự án đã hỗ trợ biến `VITE_API_BASE_URL` khi build, bật sẵn CORS trên `/api/*` và có endpoint `GET /api/health` để kiểm tra kết nối.
-  - Nếu bạn đóng gói APK hoàn toàn offline (không gắn `VITE_API_BASE_URL`), app sẽ hiện thông báo rõ ràng và gợi ý chuyển sang chế độ **Cơ bản (offline)** ngay lập tức.
+  - Các tính năng AI (tóm tắt hợp chất & tạo đề trắc nghiệm AI) trên APK mặc định kết nối tới `https://chematlas.ai.studio` (có thể ghi đè bằng `VITE_API_BASE_URL` lúc build). Khi mất mạng, app tự động hiển thị dữ liệu gốc từ PubChem/Wikipedia hoặc cho phép chuyển sang trắc nghiệm offline.
 - **Cầu nối In / Xuất PDF (`src/utils/platform.ts` & `PrintModal.tsx`)**:
   - `PrintModal` tự kiểm tra `window.AndroidPrint?.print()` trước khi gọi `window.print()`, sẵn sàng kết nối với `PrintManager` của Android (xem Mục 5).
 
@@ -151,6 +150,7 @@ và thay bằng nội dung sau:
 package app.chematlas.periodic;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Build;
@@ -171,6 +171,10 @@ import com.getcapacitor.BridgeActivity;
 import java.util.Locale;
 
 public class MainActivity extends BridgeActivity {
+    private static final String THEME_PREFS = "chematlas_theme";
+    private static final String KEY_BG_HEX = "bg_hex";
+    private static final String KEY_IS_DARK = "is_dark";
+
     private volatile int safeTopDp = 0;
     private volatile int safeBottomDp = 0;
 
@@ -186,7 +190,15 @@ public class MainActivity extends BridgeActivity {
             getWindow().setStatusBarContrastEnforced(false);
             getWindow().setNavigationBarContrastEnforced(false);
         }
-        applyStatusBarAppearance(false);
+
+        boolean systemDark =
+            (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        SharedPreferences prefs = getSharedPreferences(THEME_PREFS, MODE_PRIVATE);
+        boolean savedDark = prefs.getBoolean(KEY_IS_DARK, systemDark);
+        String defaultHex = savedDark ? "#090f1d" : "#eef3f9";
+        String savedHex = prefs.getString(KEY_BG_HEX, defaultHex);
+        applyWindowSurface(savedHex, savedDark, false);
 
         if (this.bridge != null && this.bridge.getWebView() != null) {
             WebView webView = this.bridge.getWebView();
@@ -242,6 +254,33 @@ public class MainActivity extends BridgeActivity {
         if (controller != null) {
             controller.setAppearanceLightStatusBars(!isDark);
             controller.setAppearanceLightNavigationBars(!isDark);
+        }
+    }
+
+    private void applyWindowSurface(String hexColor, boolean isDark, boolean persist) {
+        applyStatusBarAppearance(isDark);
+        if (hexColor == null || !hexColor.matches("^#[0-9a-fA-F]{6}$")) {
+            return;
+        }
+        try {
+            int color = Color.parseColor(hexColor);
+            getWindow().getDecorView().setBackgroundColor(color);
+            View contentView = findViewById(android.R.id.content);
+            if (contentView != null) {
+                contentView.setBackgroundColor(color);
+            }
+            if (this.bridge != null && this.bridge.getWebView() != null) {
+                this.bridge.getWebView().setBackgroundColor(color);
+            }
+            if (persist) {
+                getSharedPreferences(THEME_PREFS, MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_BG_HEX, hexColor)
+                    .putBoolean(KEY_IS_DARK, isDark)
+                    .apply();
+            }
+        } catch (IllegalArgumentException ignored) {
+            // Ignore malformed hex colors
         }
     }
 
@@ -328,6 +367,11 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void setStatusBarStyle(boolean isDark) {
             activity.runOnUiThread(() -> activity.applyStatusBarAppearance(isDark));
+        }
+
+        @JavascriptInterface
+        public void setWindowBackgroundColor(String hexColor, boolean isDark) {
+            activity.runOnUiThread(() -> activity.applyWindowSurface(hexColor, isDark, true));
         }
 
         @JavascriptInterface
@@ -429,7 +473,7 @@ File APK chạy trực tiếp trên điện thoại người dùng, nên **khôn
      ```
    *(Hoặc tạo file `.env.production.local` chứa dòng `VITE_API_BASE_URL="https://ten-mien-server-cua-ban.com"` trước khi chạy `npm run build:android`).*
 
-> **Mẹo nhanh (không cần build lại APK):** Nếu bạn cài bản APK offline (bỏ trống `VITE_API_BASE_URL`), bạn vẫn có thể dán URL máy chủ ChemAtlas đã Publish/Deploy trực tiếp ngay trong khung **"Kết nối máy chủ AI ChemAtlas"** ở tab **Tra cứu** hoặc **Luyện tập** trong ứng dụng — app sẽ tự kiểm tra `/api/health` và lưu lại trên máy. Nếu bạn **không** cần AI trong APK (chỉ cần app học hóa offline 100%), hãy bỏ trống cả hai.
+> **Mặc định sẵn sàng:** Khi không truyền `VITE_API_BASE_URL`, bản Android APK tự động dùng `https://chematlas.ai.studio` cho các tính năng AI (tóm tắt hợp chất & trắc nghiệm AI) mà không cần cấu hình thủ công trong ứng dụng.
 
 ---
 

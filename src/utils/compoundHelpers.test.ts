@@ -1,14 +1,22 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  clampMoleculeZoom,
+  computeClippedBondSegment,
+  computePinchZoom,
   extractFirstCasNumber,
+  favoriteToOfflineRecord,
   findContentBoundingBox,
   formatFormulaSubscripts,
   formatScientificUnits,
   getCpkStyle,
+  isCompoundFavorited,
   isSafeHttpsUrl,
   localizePhysicalPhrase,
+  MAX_FAVORITE_ITEMS,
   mergeCompoundHistory,
+  MOLECULE_ZOOM_MAX,
+  MOLECULE_ZOOM_MIN,
   normalizeCompoundQuery,
   parseExperimentalFromPugView,
   parsePubChem3DConformer,
@@ -16,6 +24,9 @@ import {
   reinforceThinStrokes,
   resolveLocalAlias,
   rotatePoint3D,
+  searchLocalCompounds,
+  toggleCompoundFavorite,
+  type CompoundRecord,
 } from './compoundHelpers.ts';
 
 describe('compoundHelpers', () => {
@@ -199,7 +210,7 @@ describe('compoundHelpers', () => {
     assert.equal(extractFirstCasNumber(['CAS RN: 105-56-6 (verified)']), '105-56-6');
   });
 
-  it('parses PubChem 3D conformer, centers coordinates, and projects smoothly', () => {
+  it('parses PubChem 3D conformer, centers coordinates, and scales cleanly with zoom', () => {
     const mock3d = {
       PC_Compounds: [
         {
@@ -223,17 +234,62 @@ describe('compoundHelpers', () => {
     assert.ok(mol);
     assert.equal(mol.atoms.length, 3);
     assert.equal(mol.bonds.length, 2);
-    assert.equal(getCpkStyle(8).symbol, 'O');
+    const oxygen = getCpkStyle(8);
+    assert.equal(oxygen.symbol, 'O');
+    assert.ok(oxygen.vdwRadius > oxygen.radius);
     assert.ok(Math.abs(mol.atoms[0].x) < 1e-6);
 
     const rot = rotatePoint3D(1, 0, 0, 0, Math.PI / 2);
     assert.ok(Math.abs(rot.rx) < 1e-6);
     assert.ok(Math.abs(rot.rz + 1) < 1e-6);
 
-    const projected = projectMolecule3D(mol, 300, 240, 0.3, 0.4);
-    assert.equal(projected.size, 3);
-    const p1 = projected.get(1);
-    assert.ok(p1 && Number.isFinite(p1.sx) && Number.isFinite(p1.sy));
+    const proj1x = projectMolecule3D(mol, 300, 240, 0.3, 0.4, 1);
+    const proj2x = projectMolecule3D(mol, 300, 240, 0.3, 0.4, 2);
+    assert.equal(proj1x.size, 3);
+    const p2At1x = proj1x.get(2)!;
+    const p2At2x = proj2x.get(2)!;
+    assert.ok(Math.hypot(p2At2x.sx - 150, p2At2x.sy - 120) > Math.hypot(p2At1x.sx - 150, p2At1x.sy - 120));
+  });
+
+  it('clamps 3D zoom and computes pinch zoom safely', () => {
+    assert.equal(clampMoleculeZoom(0.1), MOLECULE_ZOOM_MIN);
+    assert.equal(clampMoleculeZoom(5), MOLECULE_ZOOM_MAX);
+    assert.equal(clampMoleculeZoom(Number.NaN), 1);
+    assert.equal(computePinchZoom(1, 100, 150), 1.5);
+    assert.equal(computePinchZoom(1, 0, 150), 1);
+    assert.equal(computePinchZoom(2, 100, 200), MOLECULE_ZOOM_MAX);
+  });
+
+  it('clips 3D bond segments cleanly to sphere surfaces across flat, tilted, and occluded angles', () => {
+    // 1. Flat bond in screen plane (z1 ≈ z2): starts right at back sphere's outer rim (never crosses sphere face)
+    const flatBack = { sx: 100, sy: 100, rx: -1, ry: 0, z: 0, scale: 1 };
+    const flatFront = { sx: 200, sy: 100, rx: 1, ry: 0, z: 0.001, scale: 1 };
+    const flatSeg = computeClippedBondSegment(flatBack, 16, flatFront, 16, 0, 4);
+    assert.ok(flatSeg);
+    assert.ok(Math.abs(flatSeg.sinTheta - 1) < 1e-4);
+    // Back edge of round cap (x1 - strokeWidth / 2) sits right near 100 + 16 = 116 (no overlap across sphere center)
+    assert.ok(flatSeg.x1 - 2 >= 115 && flatSeg.x1 - 2 <= 116.5);
+    // Front end stops safely inside front sphere (x2 < 200)
+    assert.ok(flatSeg.x2 > 184 && flatSeg.x2 < 200);
+
+    // 2. Reversing argument order yields the same back-to-front orientation
+    const reversedSeg = computeClippedBondSegment(flatFront, 16, flatBack, 16, 0, 4);
+    assert.ok(reversedSeg);
+    assert.ok(Math.abs(reversedSeg.x1 - flatSeg.x1) < 1e-6);
+    assert.ok(Math.abs(reversedSeg.x2 - flatSeg.x2) < 1e-6);
+
+    // 3. Bond tilted 45° toward viewer emerges smoothly from back sphere's front hemisphere (~0.707 * r)
+    const tiltBack = { sx: 100, sy: 100, rx: 0, ry: 0, z: 0, scale: 1 };
+    const tiltFront = { sx: 170, sy: 100, rx: 1, ry: 0, z: 1, scale: 1 };
+    const tiltSeg = computeClippedBondSegment(tiltBack, 16, tiltFront, 16, 0, 4);
+    assert.ok(tiltSeg);
+    assert.ok(Math.abs(tiltSeg.sinTheta - Math.SQRT1_2) < 1e-4);
+    assert.ok(tiltSeg.x1 > 110 && tiltSeg.x1 < 114);
+
+    // 4. Completely occluded bond (front sphere directly in front of back sphere) returns null
+    const occBack = { sx: 100, sy: 100, rx: 0, ry: 0, z: -1, scale: 1 };
+    const occFront = { sx: 103, sy: 100, rx: 0.05, ry: 0, z: 1, scale: 1 };
+    assert.equal(computeClippedBondSegment(occBack, 16, occFront, 16, 0, 4), null);
   });
 
   it('deduplicates and caps recent compound history at 10 items', () => {
@@ -247,6 +303,80 @@ describe('compoundHelpers', () => {
     assert.equal(list.length, 10);
     assert.equal(list[0].cid, 5);
     assert.equal(list.filter((x) => x.cid === 5).length, 1);
+  });
+
+  it('toggles, caps at 30, and hydrates offline favorite snapshots', () => {
+    const makeRecord = (cid: number): CompoundRecord => ({
+      cid,
+      query: `q-${cid}`,
+      title: `Compound ${cid}`,
+      molecularFormula: `C${cid}H4`,
+      molecularWeight: `${cid * 12 + 4}`,
+      iupacName: `iupac-${cid}`,
+      smiles: 'C',
+      pubchemUrl: `https://pubchem.ncbi.nlm.nih.gov/compound/${cid}`,
+      image2dUrl: `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${cid}/PNG`,
+      image3dFallbackUrl: `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${cid}/PNG?record_type=3d`,
+      experimental: { cas: `50-00-${cid}`, boilingPoint: '100 °C', ghsHazards: [] },
+      molecule3d: null,
+      wikiEn: null,
+      wikiVi: null,
+    });
+
+    const firstToggle = toggleCompoundFavorite([], makeRecord(2244), 'Aspirin', 100);
+    assert.equal(firstToggle.favorited, true);
+    let favs = firstToggle.items;
+    assert.equal(favs.length, 1);
+    assert.equal(isCompoundFavorited(favs, 2244), true);
+
+    const hydrated = favoriteToOfflineRecord(favs[0]);
+    assert.equal(hydrated.cid, 2244);
+    assert.equal(hydrated.title, 'Aspirin');
+    assert.equal(hydrated.experimental.cas, '50-00-2244');
+
+    // Toggle again removes it
+    const secondToggle = toggleCompoundFavorite(favs, makeRecord(2244), undefined, 200);
+    assert.equal(secondToggle.favorited, false);
+    favs = secondToggle.items;
+    assert.equal(favs.length, 0);
+    assert.equal(isCompoundFavorited(favs, 2244), false);
+
+    // Cap at MAX_FAVORITE_ITEMS (30)
+    for (let i = 1; i <= MAX_FAVORITE_ITEMS + 5; i++) {
+      favs = toggleCompoundFavorite(favs, makeRecord(i), undefined, i * 10).items;
+    }
+    assert.equal(favs.length, MAX_FAVORITE_ITEMS);
+    assert.equal(favs[0].cid, MAX_FAVORITE_ITEMS + 5);
+  });
+
+  it('ranks local compound search matches across Favorites, History, Presets, and Aliases', () => {
+    const favorites = [
+      {
+        cid: 2244,
+        title: 'Aspirin',
+        molecularFormula: 'C9H8O4',
+        query: 'aspirin',
+        ghsHazards: [],
+        savedAt: 1000,
+      },
+    ];
+    const history = [
+      {
+        cid: 2519,
+        title: 'Caffeine',
+        formula: 'C8H10N4O2',
+        query: 'caffeine',
+        viewedAt: 500,
+      },
+    ];
+
+    const asp = searchLocalCompounds('aspirin', favorites, history, 'vi');
+    assert.ok(asp.length >= 1);
+    assert.equal(asp[0].source, 'favorite');
+    assert.equal(asp[0].cid, 2244);
+
+    const alias = searchLocalCompounds('axit sunfuric', [], [], 'vi');
+    assert.ok(alias.some((m) => m.query === 'sulfuric acid'));
   });
 
   it('reinforces thin strokes while leaving distant white pixels and CPK hues intact', () => {

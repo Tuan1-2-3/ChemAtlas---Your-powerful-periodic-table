@@ -50,6 +50,19 @@ test('MATERIAL_PALETTES includes all 8 palettes and isValidPaletteId validates t
   assert.equal(isValidPaletteId('rose'), true);
   assert.equal(isValidPaletteId('unknown'), false);
   assert.equal(isValidPaletteId(null), false);
+
+  for (const palette of MATERIAL_PALETTES) {
+    assert.notEqual(
+      palette.swatchLight.toLowerCase(),
+      palette.swatchSecondary.toLowerCase(),
+      `${palette.id} light swatch must have two distinct tones`,
+    );
+    assert.notEqual(
+      palette.swatchDark.toLowerCase(),
+      palette.swatchSecondary.toLowerCase(),
+      `${palette.id} dark swatch must have two distinct tones`,
+    );
+  }
 });
 
 test('resolveThemeTransitionOrigin computes pointer origin, keyboard rect fallback, and max corner radius', () => {

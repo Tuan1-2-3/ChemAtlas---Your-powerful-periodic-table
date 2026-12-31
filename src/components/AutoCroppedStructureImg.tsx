@@ -53,20 +53,41 @@ function cropSourceToDataUrl(source: CanvasImageSource, width: number, height: n
   return outCanvas.toDataURL('image/png');
 }
 
-function loadCorsImage(url: string): Promise<HTMLImageElement> {
+function loadCorsImage(url: string, signal?: AbortSignal): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error('ABORTED'));
+      return;
+    }
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.referrerPolicy = 'no-referrer';
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('CORS_IMAGE_LOAD_FAILED'));
+    const cleanup = () => {
+      img.onload = null;
+      img.onerror = null;
+      signal?.removeEventListener('abort', onAbort);
+    };
+    const onAbort = () => {
+      cleanup();
+      img.src = '';
+      reject(new Error('ABORTED'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    img.onload = () => {
+      cleanup();
+      resolve(img);
+    };
+    img.onerror = () => {
+      cleanup();
+      reject(new Error('CORS_IMAGE_LOAD_FAILED'));
+    };
     img.src = url;
   });
 }
 
 async function loadAndCropWithCors(src: string, signal: AbortSignal): Promise<string | null> {
   try {
-    const img = await loadCorsImage(src);
+    const img = await loadCorsImage(src, signal);
     if (signal.aborted) return null;
     return cropSourceToDataUrl(img, img.naturalWidth, img.naturalHeight);
   } catch {
@@ -86,7 +107,7 @@ async function loadAndCropWithCors(src: string, signal: AbortSignal): Promise<st
     if (signal.aborted) return null;
     const objectUrl = URL.createObjectURL(blob);
     try {
-      const img = await loadCorsImage(objectUrl);
+      const img = await loadCorsImage(objectUrl, signal);
       if (signal.aborted) return null;
       return cropSourceToDataUrl(img, img.naturalWidth, img.naturalHeight);
     } finally {

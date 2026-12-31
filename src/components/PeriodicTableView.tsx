@@ -266,11 +266,11 @@ export function PeriodicTableView({
   return (
     <div className="space-y-3">
       {/* Compact Liquid Glass workspace control strip */}
-      <div className="glass-panel no-print flex flex-wrap items-center justify-between gap-2.5 rounded-2xl px-3.5 py-2.5">
+      <div className="glass-panel no-print flex flex-wrap items-center justify-between gap-2.5 rounded-2xl px-3 py-2">
         <div
           role="tablist"
           aria-label={t('Chế độ hiển thị bảng tuần hoàn', 'Periodic table display mode')}
-          className="glass-tonal flex flex-wrap items-center gap-0.5 rounded-xl p-1"
+          className="glass-rail flex-wrap"
           onKeyDown={(ev) => {
             const idx = OVERLAY_TABS.findIndex((t) => t.id === overlay);
             if (idx === -1) return;
@@ -300,10 +300,8 @@ export function PeriodicTableView({
                 tabIndex={active ? 0 : -1}
                 aria-selected={active}
                 onClick={() => onChangeOverlay(tab.id)}
-                className={`h-8 cursor-pointer rounded-lg px-3 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'bg-white text-slate-950 shadow-sm dark:bg-slate-800 dark:text-white'
-                    : 'text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white'
+                className={`glass-rail-item h-8 px-3 text-xs ${
+                  active ? 'glass-rail-item--active' : ''
                 }`}
               >
                 {isEn ? tab.labelEn : tab.label}
@@ -320,7 +318,7 @@ export function PeriodicTableView({
             className={`h-8 cursor-pointer rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               exceptionsOnly
                 ? 'border-rose-400/70 bg-rose-100/90 text-rose-900 dark:border-rose-400/50 dark:bg-rose-500/25 dark:text-rose-100'
-                : 'border-slate-900/10 bg-white/55 text-slate-700 hover:bg-white/90 dark:border-white/10 dark:bg-slate-800/55 dark:text-slate-200 dark:hover:bg-slate-800'
+                : 'glass-control text-slate-700 dark:text-slate-200'
             }`}
           >
             {t('Ngoại lệ e⁻ (‡)', 'e⁻ Exceptions (‡)')}
@@ -342,7 +340,7 @@ export function PeriodicTableView({
             onClick={onOpenPrint}
             aria-label={t('In bảng tuần hoàn', 'Print periodic table')}
             title={t('In bảng tuần hoàn', 'Print periodic table')}
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-900/10 bg-white/55 text-slate-700 transition-colors hover:bg-white/90 sm:h-8 sm:w-8 dark:border-white/10 dark:bg-slate-800/55 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="glass-control flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border text-slate-700 transition-colors dark:text-slate-200"
           >
             <Printer className="h-3.5 w-3.5" />
           </button>
@@ -365,7 +363,7 @@ export function PeriodicTableView({
       )}
 
       {/* Main 18-column Periodic Table stage */}
-      <div className="glass-panel rounded-3xl p-2.5 sm:p-4">
+      <div className="glass-panel rounded-2xl p-2.5 sm:p-4">
         <div className="soft-scroll overflow-x-auto pb-1">
           <div
             data-testid="periodic-grid"

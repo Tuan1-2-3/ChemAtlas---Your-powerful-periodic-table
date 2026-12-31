@@ -37,22 +37,23 @@
     <style id="boot-surface">
       html:not(.dark){color-scheme:only light}
       html.dark{color-scheme:dark}
-      html,body{margin:0;background-color:#eef3f9;color:#0f172a}
-      html[data-palette="emerald"]{background-color:#edf6f3}
-      html[data-palette="lavender"]{background-color:#f3f0fa}
-      html[data-palette="rose"]{background-color:#faf0f3}
-      html[data-palette="amber"]{background-color:#f8f3eb}
-      html[data-palette="teal"]{background-color:#ecf6f6}
-      html[data-palette="indigo"]{background-color:#eff1fa}
-      html[data-palette="mono"]{background-color:#f1f2f4}
-      html.dark,html.dark body{background-color:#090f1d;color:#f1f5f9}
-      html.dark[data-palette="emerald"]{background-color:#081512}
-      html.dark[data-palette="lavender"]{background-color:#110c1e}
-      html.dark[data-palette="rose"]{background-color:#190c12}
-      html.dark[data-palette="amber"]{background-color:#171108}
-      html.dark[data-palette="teal"]{background-color:#071517}
-      html.dark[data-palette="indigo"]{background-color:#0c0e1f}
-      html.dark[data-palette="mono"]{background-color:#0e1014}
+      html{margin:0;background-color:var(--bg-canvas,#eef3f9);color:#0f172a}
+      body{margin:0;background-color:transparent;color:inherit}
+      html[data-palette="emerald"]{--bg-canvas:#edf6f3}
+      html[data-palette="lavender"]{--bg-canvas:#f3f0fa}
+      html[data-palette="rose"]{--bg-canvas:#faf0f3}
+      html[data-palette="amber"]{--bg-canvas:#f8f3eb}
+      html[data-palette="teal"]{--bg-canvas:#ecf6f6}
+      html[data-palette="indigo"]{--bg-canvas:#eff1fa}
+      html[data-palette="mono"]{--bg-canvas:#f1f2f4}
+      html.dark{--bg-canvas:#090f1d;color:#f1f5f9}
+      html.dark[data-palette="emerald"]{--bg-canvas:#081512}
+      html.dark[data-palette="lavender"]{--bg-canvas:#110c1e}
+      html.dark[data-palette="rose"]{--bg-canvas:#190c12}
+      html.dark[data-palette="amber"]{--bg-canvas:#171108}
+      html.dark[data-palette="teal"]{--bg-canvas:#071517}
+      html.dark[data-palette="indigo"]{--bg-canvas:#0c0e1f}
+      html.dark[data-palette="mono"]{--bg-canvas:#0e1014}
       html[data-booting="1"] *,html[data-booting="1"] body{transition:none!important}
     </style>
     <script>
@@ -73,7 +74,19 @@
         var dynamicLightBg = null;
         var dynamicDarkBg = null;
         var dynamicLightAccent = null;
+        var dynamicTokenMap = null;
         try {
+          var mode = window.localStorage.getItem('pt-theme-mode');
+          if (mode !== 'auto' && mode !== 'light' && mode !== 'dark') {
+            var legacy = window.localStorage.getItem('pt-theme');
+            mode = legacy === 'dark' || legacy === 'light' ? legacy : 'auto';
+          }
+          if (mode === 'dark') {
+            isDark = true;
+          } else if (mode === 'auto' && window.matchMedia) {
+            isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+          }
+
           var savedPalette = window.localStorage.getItem('pt-palette');
           if (savedPalette && Object.prototype.hasOwnProperty.call(palettes, savedPalette)) {
             palette = savedPalette;
@@ -93,20 +106,21 @@
                   dynamicLightBg = dyn.n1_50 || '#f3f5f8';
                   dynamicDarkBg = dyn.n1_1000 || dyn.n1_900 || '#0a0d12';
                   dynamicLightAccent = dyn.a1_600 || dyn.a1_500 || '#1d4ed8';
+                  var cachedRaw = window.localStorage.getItem('pt-dynamic-tokens-v1');
+                  if (cachedRaw) {
+                    var cached = JSON.parse(cachedRaw);
+                    if (cached && cached.raw === rawJson) {
+                      if (cached.canvasLight) dynamicLightBg = cached.canvasLight;
+                      if (cached.canvasDark) dynamicDarkBg = cached.canvasDark;
+                      if (cached.swatchLight) dynamicLightAccent = cached.swatchLight;
+                      dynamicTokenMap = isDark ? cached.darkTokens : cached.lightTokens;
+                    }
+                  }
                 }
               }
             }
           }
-          var mode = window.localStorage.getItem('pt-theme-mode');
-          if (mode !== 'auto' && mode !== 'light' && mode !== 'dark') {
-            var legacy = window.localStorage.getItem('pt-theme');
-            mode = legacy === 'dark' || legacy === 'light' ? legacy : 'auto';
-          }
-          if (mode === 'dark') {
-            isDark = true;
-          } else if (mode === 'auto' && window.matchMedia) {
-            isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-          }
+
           var lang = window.localStorage.getItem('pt-lang');
           if (lang === 'en' || lang === 'vi') {
             root.setAttribute('lang', lang);
@@ -127,6 +141,19 @@
         root.classList.toggle('dark', isDark);
         root.style.colorScheme = scheme;
         root.style.backgroundColor = bootBg;
+        if (palette === 'dynamic') {
+          if (dynamicTokenMap && typeof dynamicTokenMap === 'object') {
+            var tokenKeys = Object.keys(dynamicTokenMap);
+            for (var i = 0; i < tokenKeys.length; i++) {
+              var k = tokenKeys[i];
+              if (k.indexOf('--') === 0 && typeof dynamicTokenMap[k] === 'string') {
+                root.style.setProperty(k, dynamicTokenMap[k]);
+              }
+            }
+          } else if (bootBg) {
+            root.style.setProperty('--bg-canvas', bootBg);
+          }
+        }
         root.setAttribute('data-booting', '1');
         var metaColorScheme = document.querySelector('meta[name="color-scheme"]');
         if (metaColorScheme) {
@@ -153,6 +180,9 @@
             }
             if (typeof sys.setStatusBarStyle === 'function') {
               sys.setStatusBarStyle(isDark);
+            }
+            if (typeof sys.setWindowBackgroundColor === 'function' && bootBg) {
+              sys.setWindowBackgroundColor(bootBg, isDark);
             }
           }
         } catch (e) {}
