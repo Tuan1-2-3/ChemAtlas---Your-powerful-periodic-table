@@ -11,7 +11,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
 [![Open Source](https://img.shields.io/badge/Open_Source-Welcome-10B981?logo=opensourceinitiative&logoColor=white)](#tieng-viet)
 
-**[Bản dùng thử / Live Demo](https://ais-pre-fccc5vbo6icq4nmobumdaf-235068652214.asia-east1.run.app)** · **[Hướng dẫn Android (APK/AAB)](./ANDROID_APP_GUIDE.md)**
+**[Trang web chính thức / Live App (chematlas.ai.studio)](https://chematlas.ai.studio/)** · **[Hướng dẫn Android (APK/AAB)](./ANDROID_APP_GUIDE.md)**
 
 [Tiếng Việt](#tieng-viet) · [English](#english)
 
@@ -31,11 +31,12 @@ Toàn bộ tính năng cốt lõi (dữ liệu 118 nguyên tố, font tiếng Vi
 | **Bảng tuần hoàn 118 nguyên tố** | Chế độ xem theo phân loại, khối `s/p/d/f`, độ âm điện, nguồn gốc và **Nhiệt độ & Áp suất** (thanh trượt áp suất logarit `0,01–100 atm`). Đánh dấu ngoại lệ cấu hình electron (`‡`) và lọc nhanh theo chu kì / họ. |
 | **Chi tiết nguyên tố (Element Inspector)** | Mô hình nguyên tử **Bohr** động, giản đồ **orbital** theo quy tắc Hund/Pauli (xử lí ngoại lệ Cr, Cu, Fe...), tính chất vật lí – hóa học và lịch sử khám phá. |
 | **Sổ tay & So sánh** | Tra cứu, lọc, sắp xếp đa tiêu chí 118 nguyên tố và đặt cạnh để so sánh trực quan các thông số. |
+| **Tra cứu chất 2D / 3D** | Tìm hợp chất theo tên tiếng Việt/Anh, công thức, PubChem CID hoặc số CAS; xem **cấu trúc 2D**, **mô hình 3D tương tác** (Cầu & Que, CPK), tóm tắt Wikipedia và **lưu chất yêu thích ngoại tuyến**. |
 | **Cân bằng & Tính toán theo phương trình** | Hỗ trợ ngoặc lồng, phức chất, muối ngậm nước (`·`) và phương trình ion (`Fe^2+`, `Cr2O7^2-`, bảo toàn điện tích). Cột thể tích **tự động theo trạng thái**: khí (`V = n · Vₘ`), rắn/lỏng (`V = m / D`), ion/dung dịch (`V = n / Cₘ`). Hỗ trợ tìm chất dư/hết và tab **Tùy chỉnh T, P** (thanh trượt logarit `0,01–100 atm`, `Vₘ = RT/P`, cảnh báo khí thực khi `P ≥ 10 atm` hoặc `T ≤ -100°C`). |
 | **Máy tính & Công thức** | Tính phân tử khối `M`, nồng độ `C%`, `Cₘ`, pha loãng, quy đổi đơn vị áp suất và thư viện công thức hiển thị bằng **KaTeX** offline. |
 | **Luyện tập** | Flashcard, trắc nghiệm cơ bản offline, ôn lại câu làm sai lưu trên `localStorage`. *(Tùy chọn)* Chế độ **Tạo bằng AI** thông qua backend Express bảo vệ `GEMINI_API_KEY`. |
 | **Phụ lục A–I** | Dãy hoạt động hóa học kim loại, bảng tính tan, gốc acid, quy luật tuần hoàn, điện hóa, pH, nhận biết và quy đổi áp suất. |
-| **Cá nhân hóa & In ấn** | Song ngữ **VI / EN**, chế độ **Tự động / Sáng / Tối**, **8 bảng màu Material You**, font tiếng Việt đóng gói sẵn offline (`Bricolage Grotesque`, `Be Vietnam Pro`, `JetBrains Mono`) và xuất PDF / in khổ **A4 nằm ngang**. |
+| **Cá nhân hóa & In ấn** | Song ngữ **VI / EN**, chế độ **Tự động / Sáng / Tối**, **8 bảng màu Material You** (hỗ trợ **Dynamic Color** theo hình nền Android 12+), font tiếng Việt đóng gói sẵn offline (`Bricolage Grotesque`, `Be Vietnam Pro`, `JetBrains Mono`) và xuất PDF / in khổ **A4 nằm ngang**. |
 
 ### Công nghệ sử dụng
 
@@ -50,8 +51,8 @@ Yêu cầu **Node.js 20+** (hoặc 22 LTS) và `npm`.
 
 ```bash
 # 1. Tải mã nguồn
-git clone https://github.com/<tai-khoan>/<ten-repo>.git
-cd <ten-repo>
+git clone https://github.com/Tuan1-2-3/ChemAtlas---Your-powerful-periodic-table.git
+cd ChemAtlas---Your-powerful-periodic-table
 
 # 2. Cài đặt thư viện
 npm install
@@ -74,13 +75,15 @@ npm run dev
 | `npm run start` | Chạy server production (`node server.ts`) |
 | `npm run preview` | Xem trước bản build tĩnh cục bộ |
 | `npm run lint` | Kiểm tra kiểu dữ liệu TypeScript (`tsc --noEmit`) |
+| `npm test` | Chạy toàn bộ bộ kiểm thử đơn vị (`src/utils/*.test.ts` & `server/*.test.ts`) |
+| `npm run check` | Chạy đồng thời kiểm tra kiểu, kiểm thử đơn vị và đóng gói production |
 
 ### Kiểm thử (Unit Tests)
 
-Dự án có sẵn bộ kiểm thử đơn vị sử dụng `node:test` cho cân bằng phương trình, tính toán hóa học (bao gồm thể tích theo trạng thái và `PV = nRT`), quy đổi nhiệt độ/áp suất logarit, dữ liệu 118 nguyên tố, ôn tập trắc nghiệm, in ấn và tiện ích nền tảng:
+Dự án có sẵn bộ kiểm thử đơn vị sử dụng `node:test` cho cân bằng phương trình, tính toán hóa học (bao gồm thể tích theo trạng thái và `PV = nRT`), tra cứu hợp chất & mô hình 3D, quy đổi nhiệt độ/áp suất logarit, dữ liệu 118 nguyên tố, ôn tập trắc nghiệm, SEO, in ấn và bảo mật server:
 
 ```bash
-npx --yes tsx --test src/utils/*.test.ts
+npm test
 ```
 
 ### Đóng gói Android (APK & AAB)
@@ -100,9 +103,7 @@ ChemAtlas là dự án **mã nguồn mở hoàn toàn (MIT)** — bạn cứ **t
 2. Tạo nhánh mới (`git checkout -b feat/ten-tinh-nang`).
 3. Thực hiện chỉnh sửa và chạy kiểm tra trước khi gửi:
    ```bash
-   npm run lint
-   npx --yes tsx --test src/utils/*.test.ts
-   npm run build
+   npm run check
    ```
 4. Commit thay đổi và mở **Pull Request** mô tả ngắn gọn nội dung.
 
@@ -126,11 +127,12 @@ All core features (118-element dataset, offline Vietnamese & math fonts, stoichi
 | **118-Element Periodic Table** | Views for category, `s/p/d/f` blocks, electronegativity, origin, and **Temperature & Pressure** (logarithmic pressure slider `0.01–100 atm`). Marks electron configuration exceptions (`‡`) and supports period/series filtering. |
 | **Element Inspector** | Interactive **Bohr** atomic model, **orbital diagrams** respecting Hund/Pauli rules (with Cr, Cu, Fe exceptions), physical/chemical properties, and discovery notes. |
 | **Handbook & Compare** | Multi-criteria search, filtering, sorting across all 118 elements, and side-by-side comparison. |
+| **2D / 3D Compound Lookup** | Search compounds by VI/EN name, formula, PubChem CID, or CAS number; inspect **2D structures**, **interactive 3D models** (Ball & Stick, CPK), Wikipedia summaries, and **offline favorites**. |
 | **Equation Balancer & Stoichiometry** | Handles nested parentheses, complexes, hydrates (`·`), and ionic equations with charge conservation (`Fe^2+`, `Cr2O7^2-`). Volume is **automatically state-aware**: gas (`V = n · Vₘ`), pure solid/liquid (`V = m / D`), ion/aqueous (`V = n / Cₘ`). Includes limiting/excess reagent mode and a **Custom T, P** tab (`0.01–100 atm` log slider, `Vₘ = RT/P`, non-ideal warnings at `P ≥ 10 atm` or `T ≤ -100°C`). |
 | **Calculators & Formulas** | Molar mass `M`, mass percent `C%`, molarity `Cₘ`, dilution, pressure unit converter, and an offline **KaTeX** formula library. |
 | **Practice** | Flashcards, offline standard quizzes, and missed-question review stored in `localStorage`. *(Optional)* **AI Quiz** generation via the Express backend using `GEMINI_API_KEY`. |
 | **Appendices A–I** | Metal activity series, solubility table, acid radicals, periodic trends, electrochemistry, pH, qualitative tests, and pressure conversion. |
-| **Theming & Printing** | **VI / EN** toggle, **System / Light / Dark** modes, **8 Material You palettes**, bundled offline fonts (`Bricolage Grotesque`, `Be Vietnam Pro`, `JetBrains Mono`), and **A4 landscape** print/PDF export. |
+| **Theming & Printing** | **VI / EN** toggle, **System / Light / Dark** modes, **8 Material You palettes** (plus **Android 12+ Dynamic Color**), bundled offline fonts (`Bricolage Grotesque`, `Be Vietnam Pro`, `JetBrains Mono`), and **A4 landscape** print/PDF export. |
 
 ### Tech Stack
 
@@ -145,8 +147,8 @@ Requires **Node.js 20+** (or 22 LTS) and `npm`.
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/<your-username>/<your-repo>.git
-cd <your-repo>
+git clone https://github.com/Tuan1-2-3/ChemAtlas---Your-powerful-periodic-table.git
+cd ChemAtlas---Your-powerful-periodic-table
 
 # 2. Install dependencies
 npm install
@@ -169,13 +171,15 @@ npm run dev
 | `npm run start` | Start production server (`node server.ts`) |
 | `npm run preview` | Preview built static output locally |
 | `npm run lint` | Run TypeScript type checks (`tsc --noEmit`) |
+| `npm test` | Run all unit test suites (`src/utils/*.test.ts` & `server/*.test.ts`) |
+| `npm run check` | Run type check, unit tests, and production build together |
 
 ### Testing
 
-Unit tests use Node's built-in test runner (`node:test`) covering equation balancing, stoichiometry (state-aware volumes & `PV = nRT`), logarithmic pressure/temperature math, the 118-element dataset, quiz review, print helpers, and platform utilities:
+Unit tests use Node's built-in test runner (`node:test`) covering equation balancing, stoichiometry (state-aware volumes & `PV = nRT`), compound lookup & 3D geometry, logarithmic pressure/temperature math, the 118-element dataset, quiz review, SEO integrity, print helpers, and server security:
 
 ```bash
-npx --yes tsx --test src/utils/*.test.ts
+npm test
 ```
 
 ### Android Packaging (APK & AAB)
@@ -195,9 +199,7 @@ ChemAtlas is **100% open-source (MIT)** — feel completely free to **fork, use,
 2. Create a feature branch (`git checkout -b feat/your-feature`).
 3. Verify your changes locally:
    ```bash
-   npm run lint
-   npx --yes tsx --test src/utils/*.test.ts
-   npm run build
+   npm run check
    ```
 4. Commit and open a **Pull Request** describing what changed.
 

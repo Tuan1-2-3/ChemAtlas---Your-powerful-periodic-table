@@ -5,13 +5,13 @@ export type Language = 'vi' | 'en';
 const LANG_STORAGE_KEY = 'pt-lang';
 
 export const APP_TITLES: Record<Language, string> = {
-  vi: 'ChemAtlas — Bảng Tuần Hoàn & Sổ Tay Hóa Học — 118 Nguyên Tố',
-  en: 'ChemAtlas — Periodic Table & Chemistry Handbook — 118 Elements',
+  vi: 'ChemAtlas — Bảng Tuần Hoàn 118 Nguyên Tố, Tra Cứu Chất 2D/3D',
+  en: 'ChemAtlas — Interactive Periodic Table & 2D/3D Molecules',
 };
 
-const APP_DESCRIPTIONS: Record<Language, string> = {
-  vi: 'Bảng tuần hoàn 118 nguyên tố tương tác kèm cấu hình electron, độ âm điện, nhiệt độ chuyển thể trực tiếp, dãy hoạt động kim loại, bảng tính tan và sổ tay GDPT 2018.',
-  en: 'Interactive 118-element periodic table with electron configurations, electronegativity, live phase states, reactivity series, solubility table, stoichiometry calculator, and chemistry handbook.',
+export const APP_DESCRIPTIONS: Record<Language, string> = {
+  vi: 'Bảng tuần hoàn 118 nguyên tố chuẩn IUPAC/GDPT 2018: tra cứu chất 2D/3D, cân bằng phương trình, máy tính hóa học, phụ lục A–I và luyện tập miễn phí.',
+  en: 'Interactive 118-element periodic table with 2D/3D compound lookup, equation balancer, stoichiometry calculator, appendices A–I, and free quizzes.',
 };
 
 function getInitialLanguage(): Language {
@@ -52,6 +52,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     if (ogTitleEl) ogTitleEl.setAttribute('content', APP_TITLES[lang]);
     const ogDescEl = document.querySelector('meta[property="og:description"]');
     if (ogDescEl) ogDescEl.setAttribute('content', APP_DESCRIPTIONS[lang]);
+    const twTitleEl = document.querySelector('meta[name="twitter:title"]');
+    if (twTitleEl) twTitleEl.setAttribute('content', APP_TITLES[lang]);
+    const twDescEl = document.querySelector('meta[name="twitter:description"]');
+    if (twDescEl) twDescEl.setAttribute('content', APP_DESCRIPTIONS[lang]);
     try {
       window.localStorage.setItem(LANG_STORAGE_KEY, lang);
     } catch {

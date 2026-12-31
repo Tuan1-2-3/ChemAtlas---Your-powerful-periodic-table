@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset
+  xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+  xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"
+>
+  <url>
+    <loc>https://chematlas.ai.studio/</loc>
+    <lastmod>2026-12-31</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://chematlas.ai.studio/og-cover.jpg</image:loc>
+      <image:title>ChemAtlas — Bảng Tuần Hoàn 118 Nguyên Tố, Tra Cứu Chất 2D/3D</image:title>
+      <image:caption>Bảng tuần hoàn 118 nguyên tố hóa học tương tác, mô hình phân tử 2D/3D và sổ tay Hóa học GDPT 2018.</image:caption>
+    </image:image>
+  </url>
+</urlset>

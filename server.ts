@@ -427,6 +427,8 @@ const MIME_TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
 };
 
 async function createApp() {
@@ -998,7 +1000,14 @@ async function createApp() {
 
     const setStaticCacheHeader = (res: Response, filePath: string) => {
       const rel = path.relative(distDir, filePath).replace(/\\/g, '/');
-      if (rel === 'index.html' || rel === 'sw.js' || rel === 'manifest.webmanifest') {
+      if (
+        rel === 'index.html' ||
+        rel === 'sw.js' ||
+        rel === 'manifest.webmanifest' ||
+        rel === 'robots.txt' ||
+        rel === 'sitemap.xml' ||
+        /^google[a-z0-9]+\.html$/i.test(rel)
+      ) {
         res.setHeader('Cache-Control', 'no-cache');
       } else if (rel.startsWith('assets/') && /-[a-zA-Z0-9_-]{6,}\./.test(path.basename(rel))) {
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
