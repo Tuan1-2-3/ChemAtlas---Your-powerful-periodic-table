@@ -1,9 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Palette, Printer, X } from 'lucide-react';
 import { ELEMENTS } from '../../data/elements';
 import { useI18n } from '../../i18n/I18nContext';
 import {
+  computePrintPreviewScale,
+  estimateInitialPrintScale,
   MASTER_PAGE_CHUNKS,
+  SHEET_PX_HEIGHT,
+  SHEET_PX_WIDTH,
+  shouldUpdatePrintScale,
   type PrintInkMode,
   type PrintLayoutMode,
 } from '../../utils/printHelpers';
@@ -17,12 +22,11 @@ interface PrintModalProps {
   ink: PrintInkMode;
   onChangeLayout: (layout: PrintLayoutMode) => void;
   onChangeInk: (ink: PrintInkMode) => void;
+  onPreparePrint?: () => void;
   onClose: () => void;
 }
 
-// 285mm × 195mm in CSS pixels at 96dpi (1mm = 96 / 25.4 px)
-const SHEET_PX_WIDTH = 1077.17;
-const SHEET_PX_HEIGHT = 737.01;
+const HANDBOOK_PAGE_META = { current: 1, total: 7 };
 
 export function PrintModal({
   open,
@@ -30,12 +34,29 @@ export function PrintModal({
   ink,
   onChangeLayout,
   onChangeInk,
+  onPreparePrint,
   onClose,
 }: PrintModalProps) {
   const { lang, t } = useI18n();
   const [previewPage, setPreviewPage] = useState<number>(1);
-  const [scale, setScale] = useState<number>(0.72);
+  const [scale, setScale] = useState<number>(() => {
+    if (typeof window === 'undefined') return 0.72;
+    return estimateInitialPrintScale({
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      layout,
+    });
+  });
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const printTimerRef = useRef<number | null>(null);
+  const printRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (printTimerRef.current !== null) window.clearTimeout(printTimerRef.current);
+      if (printRafRef.current !== null) window.cancelAnimationFrame(printRafRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -56,24 +77,23 @@ export function PrintModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     const el = hostRef.current;
     if (!el) return;
 
     const updateScale = () => {
-      const availW = Math.max(240, el.clientWidth - 16);
-      const isMobile = window.innerWidth < 640;
-      const chromeReserve = layout === 'handbook' ? 320 : 268;
-      const maxFromHeight = isMobile
-        ? 0.88
-        : Math.max(240, window.innerHeight * 0.94 - chromeReserve) / SHEET_PX_HEIGHT;
-      const next = Math.min(0.88, availW / SHEET_PX_WIDTH, maxFromHeight);
-      setScale(next);
+      const next = computePrintPreviewScale({
+        containerWidth: el.clientWidth,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        layout,
+      });
+      setScale((prev) => (shouldUpdatePrintScale(prev, next) ? next : prev));
     };
 
     updateScale();
-    window.addEventListener('resize', updateScale);
+    window.addEventListener('resize', updateScale, { passive: true });
     if (typeof ResizeObserver === 'undefined') {
       return () => window.removeEventListener('resize', updateScale);
     }
@@ -113,20 +133,18 @@ export function PrintModal({
     },
   ];
 
-  const printTimerRef = useRef<number | null>(null);
-  useEffect(() => {
-    return () => {
-      if (printTimerRef.current !== null) window.clearTimeout(printTimerRef.current);
-    };
-  }, []);
-
   const handlePrint = () => {
-    // Allow React state to flush cleanly if user just switched options, then print
+    // Ensure hidden PrintRoot is mounted and flushed before printing on both Web & Android WebView
+    onPreparePrint?.();
     if (printTimerRef.current !== null) window.clearTimeout(printTimerRef.current);
-    printTimerRef.current = window.setTimeout(() => {
-      printTimerRef.current = null;
-      triggerPrint();
-    }, 40);
+    if (printRafRef.current !== null) window.cancelAnimationFrame(printRafRef.current);
+    printRafRef.current = window.requestAnimationFrame(() => {
+      printRafRef.current = null;
+      printTimerRef.current = window.setTimeout(() => {
+        printTimerRef.current = null;
+        triggerPrint();
+      }, 40);
+    });
   };
 
   return (
@@ -134,12 +152,12 @@ export function PrintModal({
       role="dialog"
       aria-modal="true"
       aria-label={t('Tùy chọn & Xem trước bản in', 'Print options & preview')}
-      className="no-print safe-modal-pad fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-sm"
+      className="no-print safe-modal-pad fixed inset-0 z-50 flex items-center justify-center bg-slate-950/58 sm:backdrop-blur-[3px]"
       onClick={(ev) => {
         if (ev.target === ev.currentTarget) onClose();
       }}
     >
-      <div className="glass-strong safe-modal-card flex w-full max-w-[1040px] flex-col overflow-hidden rounded-3xl">
+      <div className="print-modal-enter glass-strong safe-modal-card flex w-full max-w-[1040px] flex-col overflow-hidden rounded-3xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-slate-900/10 px-4 py-3 sm:px-6 dark:border-white/10">
           <div className="min-w-0">
@@ -177,7 +195,7 @@ export function PrintModal({
                     type="button"
                     aria-pressed={active}
                     onClick={() => onChangeLayout(opt.id)}
-                    className={`flex cursor-pointer flex-col items-start rounded-2xl border px-3 py-2 text-left transition-all ${
+                    className={`flex cursor-pointer flex-col items-start rounded-2xl border px-3 py-2 text-left transition-colors ${
                       active
                         ? 'accent-soft border-[var(--accent-primary)] shadow-sm'
                         : 'border-slate-900/10 bg-white/60 text-slate-700 hover:bg-white dark:border-white/12 dark:bg-slate-800/50 dark:text-slate-200 dark:hover:bg-slate-800'
@@ -296,6 +314,7 @@ export function PrintModal({
               }}
             >
               <div
+                className="ptp-preview-sheet"
                 style={{
                   width: `${SHEET_PX_WIDTH}px`,
                   height: `${SHEET_PX_HEIGHT}px`,
@@ -314,7 +333,7 @@ export function PrintModal({
                     variant="detailed"
                     bw={bw}
                     lang={lang}
-                    pageMeta={{ current: 1, total: 7 }}
+                    pageMeta={HANDBOOK_PAGE_META}
                   />
                 )}
                 {layout === 'handbook' && activePage >= 2 && activePage <= 6 && (

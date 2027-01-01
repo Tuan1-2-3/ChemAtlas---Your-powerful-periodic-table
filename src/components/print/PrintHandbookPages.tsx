@@ -76,7 +76,7 @@ const SOL_CLASS_MAP: Record<SolubilityCode, string> = {
   '–': 'ptp-s-X',
 };
 
-export function PrintMasterTablePage({
+export const PrintMasterTablePage = React.memo(function PrintMasterTablePage({
   chunkIndex,
   bw,
   lang,
@@ -253,9 +253,15 @@ export function PrintMasterTablePage({
       </div>
     </section>
   );
-}
+});
 
-export function PrintAppendixPage({ bw, lang }: { bw: boolean; lang: Language }) {
+export const PrintAppendixPage = React.memo(function PrintAppendixPage({
+  bw,
+  lang,
+}: {
+  bw: boolean;
+  lang: Language;
+}) {
   const isEn = lang === 'en';
   const tr = (vi: string, en: string) => (isEn ? en : vi);
 
@@ -482,4 +488,4 @@ export function PrintAppendixPage({ bw, lang }: { bw: boolean; lang: Language })
       </div>
     </section>
   );
-}
+});

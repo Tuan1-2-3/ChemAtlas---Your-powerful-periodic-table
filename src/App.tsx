@@ -555,8 +555,13 @@ export default function App() {
   }, [searchOpen]);
 
   useEffect(() => {
-    if (printOpen) setPrintArmed(true);
-  }, [printOpen]);
+    if (!printOpen || printArmed) return;
+    // Defer mounting the hidden 1–7 page PrintRoot until after the modal's opening frames settle
+    const timer = window.setTimeout(() => {
+      setPrintArmed(true);
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [printOpen, printArmed]);
 
   useEffect(() => {
     const onBeforePrint = () => setPrintArmed(true);
@@ -1062,6 +1067,7 @@ export default function App() {
             ink={printPrefs.ink}
             onChangeLayout={(layout) => setPrintPrefs((prev) => ({ ...prev, layout }))}
             onChangeInk={(ink) => setPrintPrefs((prev) => ({ ...prev, ink }))}
+            onPreparePrint={() => setPrintArmed(true)}
             onClose={() => setPrintOpen(false)}
           />
         </Suspense>
@@ -1078,8 +1084,8 @@ export default function App() {
       <OfflineBanner />
     </div>
 
-    {/* Dedicated Print-Only Sheets (lazy-mounted on print intent or beforeprint) */}
-    {(printArmed || printOpen) && (
+    {/* Dedicated Print-Only Sheets (lazy-mounted on idle after modal opens, print intent, or beforeprint) */}
+    {printArmed && (
       <Suspense fallback={null}>
         <PrintRoot layout={printPrefs.layout} ink={printPrefs.ink} />
       </Suspense>

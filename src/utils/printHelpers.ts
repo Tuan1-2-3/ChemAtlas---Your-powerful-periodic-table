@@ -15,6 +15,13 @@ export const DEFAULT_PRINT_PREFS: PrintPreferences = {
   ink: 'color',
 };
 
+// 285mm × 195mm in CSS pixels at 96dpi (1mm = 96 / 25.4 px)
+export const SHEET_PX_WIDTH = 1077.17;
+export const SHEET_PX_HEIGHT = 737.01;
+export const MAX_PREVIEW_SCALE = 0.88;
+export const MIN_PREVIEW_SCALE = 0.18;
+export const SCALE_EPSILON = 0.004;
+
 // 5 master table pages: 24 + 24 + 24 + 24 + 22 = 118 elements
 export const MASTER_PAGE_CHUNKS: ReadonlyArray<[number, number]> = [
   [0, 24],
@@ -23,6 +30,47 @@ export const MASTER_PAGE_CHUNKS: ReadonlyArray<[number, number]> = [
   [72, 96],
   [96, 118],
 ];
+
+export function computePrintPreviewScale(params: {
+  containerWidth: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  layout: PrintLayoutMode;
+}): number {
+  const { containerWidth, viewportWidth, viewportHeight, layout } = params;
+  const availW = Math.max(200, containerWidth - 16);
+  const isMobile = viewportWidth < 640;
+  const chromeReserve = layout === 'handbook' ? 320 : 268;
+  const maxFromHeight = isMobile
+    ? MAX_PREVIEW_SCALE
+    : Math.max(220, viewportHeight * 0.94 - chromeReserve) / SHEET_PX_HEIGHT;
+  const raw = Math.min(MAX_PREVIEW_SCALE, availW / SHEET_PX_WIDTH, maxFromHeight);
+  const clamped = Math.max(MIN_PREVIEW_SCALE, raw);
+  return Math.round(clamped * 1000) / 1000;
+}
+
+export function estimateInitialPrintScale(params: {
+  viewportWidth: number;
+  viewportHeight: number;
+  layout: PrintLayoutMode;
+}): number {
+  const { viewportWidth, viewportHeight, layout } = params;
+  const isMobile = viewportWidth < 640;
+  const outerPadX = isMobile ? 24 : 40; // .safe-modal-pad
+  const bodyPadX = isMobile ? 32 : 48; // px-4 sm:px-6
+  const cardWidth = Math.min(1040, Math.max(240, viewportWidth - outerPadX));
+  const estHostWidth = Math.max(200, cardWidth - bodyPadX - 2);
+  return computePrintPreviewScale({
+    containerWidth: estHostWidth,
+    viewportWidth,
+    viewportHeight,
+    layout,
+  });
+}
+
+export function shouldUpdatePrintScale(prevScale: number, nextScale: number): boolean {
+  return Math.abs(nextScale - prevScale) > SCALE_EPSILON;
+}
 
 export function getPrintGridCol(col: number): number {
   return col + 1;

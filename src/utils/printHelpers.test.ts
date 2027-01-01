@@ -2,12 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ELEMENTS } from '../data/elements';
 import {
+  computePrintPreviewScale,
+  estimateInitialPrintScale,
   getPrintConfigParts,
   getPrintEmphasisTokens,
   getPrintGridCol,
   getPrintGridRow,
   localizePredictedText,
   MASTER_PAGE_CHUNKS,
+  SHEET_PX_WIDTH,
+  shouldUpdatePrintScale,
 } from './printHelpers';
 
 test('MASTER_PAGE_CHUNKS partitions all 118 elements contiguously with no gaps', () => {
@@ -53,4 +57,38 @@ test('getPrintConfigParts formats compact configs and preserves exception marker
   const crCompact = getPrintConfigParts('[Ar] 3d5 4s1‡', true);
   assert.equal(crCompact.some((p) => p.isExc), true);
   assert.equal(crCompact.some((p) => p.text.includes(' ')), false);
+});
+
+test('estimateInitialPrintScale matches measured mobile & desktop viewport scale without huge jump', () => {
+  const mobileEst = estimateInitialPrintScale({
+    viewportWidth: 390,
+    viewportHeight: 844,
+    layout: 'standard',
+  });
+  const mobileMeasured = computePrintPreviewScale({
+    containerWidth: 332,
+    viewportWidth: 390,
+    viewportHeight: 844,
+    layout: 'standard',
+  });
+  assert.ok(mobileEst * SHEET_PX_WIDTH <= 340, 'mobile initial sheet width must fit viewport');
+  assert.ok(Math.abs(mobileEst - mobileMeasured) < 0.015, 'estimate should match measured mobile scale');
+
+  const desktopEst = estimateInitialPrintScale({
+    viewportWidth: 1440,
+    viewportHeight: 900,
+    layout: 'standard',
+  });
+  const desktopHandbook = estimateInitialPrintScale({
+    viewportWidth: 1440,
+    viewportHeight: 900,
+    layout: 'handbook',
+  });
+  assert.ok(desktopEst > 0.65 && desktopEst <= 0.88);
+  assert.ok(desktopHandbook <= desktopEst, 'handbook mode reserves stepper space');
+});
+
+test('shouldUpdatePrintScale suppresses sub-pixel jitter oscillations', () => {
+  assert.equal(shouldUpdatePrintScale(0.292, 0.294), false);
+  assert.equal(shouldUpdatePrintScale(0.292, 0.305), true);
 });

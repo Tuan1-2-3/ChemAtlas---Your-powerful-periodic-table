@@ -76,7 +76,7 @@ const LEGEND_ORDER: ReadonlyArray<ChemicalElement['category']> = [
   'ac',
 ];
 
-export function PrintPeriodicSheet({
+export const PrintPeriodicSheet = React.memo(function PrintPeriodicSheet({
   variant,
   bw,
   lang,
@@ -392,4 +392,4 @@ export function PrintPeriodicSheet({
       </div>
     </section>
   );
-}
+});
