@@ -562,6 +562,83 @@
   box-shadow: var(--rim-specular), var(--shadow-float);
 }
 
+/* First-visit bilingual onboarding coachmark */
+.onboarding-arrow {
+  background: var(--surface-glass-strong);
+  border-top: 1px solid color-mix(in srgb, var(--border-glass) 80%, var(--border-hairline));
+  border-left: 1px solid color-mix(in srgb, var(--border-glass) 80%, var(--border-hairline));
+}
+
+@keyframes onboarding-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes onboarding-leave {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-5px) scale(0.98);
+  }
+}
+
+.onboarding-pop {
+  animation: onboarding-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.onboarding-exit {
+  animation: onboarding-leave 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-pop,
+  .onboarding-exit {
+    animation: none;
+  }
+}
+
+/* Block accidental long-press link/image dragging ONLY on touch devices and Android APK
+   so desktop mouse users keep 100% native link drag-and-drop. */
+@media (hover: none), (pointer: coarse) {
+  a,
+  img {
+    -webkit-user-drag: none;
+    user-drag: none;
+    -webkit-touch-callout: none;
+  }
+  a {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
+html[data-native-app="1"] a,
+html[data-native-app="1"] img {
+  -webkit-user-drag: none;
+  user-drag: none;
+  -webkit-touch-callout: none;
+}
+html[data-native-app="1"] a {
+  -webkit-user-select: none;
+  user-select: none;
+}
+html[data-native-app="1"] input,
+html[data-native-app="1"] textarea,
+html[data-native-app="1"] [contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
 /* Tier 2: Recessed Data Wells & Metric Tiles */
 .glass-tonal,
 .glass-well {

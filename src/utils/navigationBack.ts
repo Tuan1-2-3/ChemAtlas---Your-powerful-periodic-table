@@ -5,6 +5,7 @@ export interface BackStackSnapshot {
   themeOpen: boolean;
   searchOpen: boolean;
   printOpen: boolean;
+  onboardingOpen?: boolean;
   elementInspectorOpen: boolean;
   currentView: AppView;
   viewHistory: readonly AppView[];
@@ -15,6 +16,7 @@ export type BackResolution =
   | { kind: 'close-theme' }
   | { kind: 'close-search' }
   | { kind: 'close-print' }
+  | { kind: 'close-onboarding' }
   | { kind: 'close-element' }
   | { kind: 'navigate'; nextView: AppView; nextHistory: AppView[] }
   | { kind: 'exit' };
@@ -37,6 +39,9 @@ export function resolveBackAction(state: BackStackSnapshot): BackResolution {
   }
   if (state.printOpen) {
     return { kind: 'close-print' };
+  }
+  if (state.onboardingOpen) {
+    return { kind: 'close-onboarding' };
   }
   if (state.elementInspectorOpen) {
     return { kind: 'close-element' };

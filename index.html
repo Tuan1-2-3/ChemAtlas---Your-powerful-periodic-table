@@ -130,6 +130,27 @@
           var lang = window.localStorage.getItem('pt-lang');
           if (lang === 'en' || lang === 'vi') {
             root.setAttribute('lang', lang);
+          } else if (typeof navigator !== 'undefined') {
+            var navList = navigator.languages;
+            var primaryLang = '';
+            if (Array.isArray(navList)) {
+              for (var j = 0; j < navList.length; j++) {
+                if (typeof navList[j] === 'string' && navList[j].trim()) {
+                  primaryLang = navList[j].trim().toLowerCase();
+                  break;
+                }
+              }
+            }
+            if (!primaryLang && typeof navigator.language === 'string') {
+              primaryLang = navigator.language.trim().toLowerCase();
+            }
+            if (primaryLang) {
+              var isVi =
+                primaryLang === 'vi' ||
+                primaryLang.indexOf('vi-') === 0 ||
+                primaryLang.indexOf('vi_') === 0;
+              root.setAttribute('lang', isVi ? 'vi' : 'en');
+            }
           }
         } catch (e) {}
         var scheme = isDark ? 'dark' : 'only light';

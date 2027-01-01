@@ -8,6 +8,7 @@ import { ArrowUpRight, BookOpen, Search } from 'lucide-react';
 import type { CalculatorTabId } from './components/CalculatorView';
 import { ElementInspector } from './components/ElementInspector';
 import { OfflineBanner } from './components/OfflineBanner';
+import { OnboardingCoachmark } from './components/OnboardingCoachmark';
 import { PeriodicTableView } from './components/PeriodicTableView';
 import { ThemePopover } from './components/ThemePopover';
 import { LanguageSwitch, useI18n } from './i18n/I18nContext';
@@ -23,10 +24,21 @@ import {
 } from './utils/navigationBack';
 import {
   getNativeSafeAreaInsets,
+  isCapacitorNative,
   isMaterialYouSupported,
+  isTouchPrimaryDevice,
   NATIVE_PALETTE_CHANGE_EVENT,
   resolveEffectivePalette,
 } from './utils/platform';
+import {
+  shouldPreventLinkContextMenu,
+  shouldPreventLinkDrag,
+  type DragElementLike,
+} from './utils/linkDragGuard';
+import {
+  markOnboardingSeen,
+  shouldShowOnboarding,
+} from './utils/onboardingCoachmark';
 import {
   loadPrintPreferences,
   savePrintPreferences,
@@ -185,6 +197,9 @@ export default function App() {
   const [searchArmed, setSearchArmed] = useState<boolean>(false);
   const [printOpen, setPrintOpen] = useState<boolean>(false);
   const [printArmed, setPrintArmed] = useState<boolean>(false);
+  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? shouldShowOnboarding(window.localStorage) : false,
+  );
   const [compoundOverlayOpen, setCompoundOverlayOpen] = useState<boolean>(false);
   const [closeCompoundOverlaySignal, setCloseCompoundOverlaySignal] = useState<number>(0);
   const [printPrefs, setPrintPrefs] = useState<PrintPreferences>(loadPrintPreferences);
@@ -202,6 +217,12 @@ export default function App() {
 
   const mobileNavRef = useRef<HTMLElement | null>(null);
   const mobileNavMaskRef = useRef<HTMLDivElement | null>(null);
+  const onboardingClusterRef = useRef<HTMLDivElement | null>(null);
+
+  const dismissOnboarding = useCallback(() => {
+    markOnboardingSeen(typeof window !== 'undefined' ? window.localStorage : null);
+    setOnboardingOpen(false);
+  }, []);
 
   const isDark = themeMode === 'auto' ? systemIsDark : themeMode === 'dark';
 
@@ -293,6 +314,7 @@ export default function App() {
     themeOpen: false,
     searchOpen: false,
     printOpen: false,
+    onboardingOpen: false,
     elementInspectorOpen: false,
     currentView: 'table',
     viewHistory: [],
@@ -303,6 +325,7 @@ export default function App() {
     themeOpen,
     searchOpen,
     printOpen,
+    onboardingOpen,
     elementInspectorOpen: activeZ !== null,
     currentView: view,
     viewHistory,
@@ -322,6 +345,9 @@ export default function App() {
       case 'close-theme':
         setThemeOpen(false);
         break;
+      case 'close-onboarding':
+        dismissOnboarding();
+        break;
       case 'close-compound-overlay':
         setCloseCompoundOverlaySignal((n) => n + 1);
         setCompoundOverlayOpen(false);
@@ -336,7 +362,7 @@ export default function App() {
         break;
     }
     return true;
-  }, []);
+  }, [dismissOnboarding]);
 
   // Expose Android WebView bridge hook
   useEffect(() => {
@@ -398,6 +424,56 @@ export default function App() {
     if (insets.bottomDp > 0) {
       document.documentElement.style.setProperty('--native-safe-bottom', `${insets.bottomDp}px`);
     }
+  }, []);
+
+  // Device-aware link drag guard: blocks accidental long-press link/image drag on Android APK &
+  // touch mobile browsers while preserving 100% native link dragging on desktop mice & text inputs.
+  useEffect(() => {
+    const nativeApp = isCapacitorNative();
+    if (nativeApp) {
+      document.documentElement.setAttribute('data-native-app', '1');
+    }
+
+    const resolveTarget = (raw: EventTarget | null): DragElementLike | null => {
+      if (!raw) return null;
+      if (raw instanceof Element) return raw;
+      if (raw instanceof Node) return raw.parentElement;
+      return null;
+    };
+
+    const onDragStart = (ev: DragEvent) => {
+      if (
+        shouldPreventLinkDrag({
+          isNativeApp: nativeApp,
+          isTouchPrimary: isTouchPrimaryDevice(),
+          target: resolveTarget(ev.target),
+        })
+      ) {
+        ev.preventDefault();
+      }
+    };
+
+    const onContextMenu = (ev: MouseEvent) => {
+      if (
+        shouldPreventLinkContextMenu({
+          isNativeApp: nativeApp,
+          target: resolveTarget(ev.target),
+        })
+      ) {
+        ev.preventDefault();
+      }
+    };
+
+    document.addEventListener('dragstart', onDragStart, true);
+    if (nativeApp) {
+      document.addEventListener('contextmenu', onContextMenu, true);
+    }
+    return () => {
+      document.removeEventListener('dragstart', onDragStart, true);
+      if (nativeApp) {
+        document.removeEventListener('contextmenu', onContextMenu, true);
+      }
+    };
   }, []);
 
   // Remove initial boot transition guard right after the first painted frame
@@ -690,33 +766,46 @@ export default function App() {
 
             {/* Zone 3: Unified Global Utilities (VI/EN + Material You Theme + Guide + Command Search) */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              <LanguageSwitch />
-              <ThemePopover
-                themeMode={themeMode}
-                onChangeThemeMode={handleChangeThemeMode}
-                systemIsDark={systemIsDark}
-                isDark={isDark}
-                palette={palette}
-                onChangePalette={handleChangePalette}
-                compact
-                open={themeOpen}
-                onOpenChange={setThemeOpen}
-              />
-              <button
-                type="button"
-                onClick={() => navigateToView('guide')}
-                aria-current={view === 'guide' ? 'page' : undefined}
-                aria-label={t('Hướng dẫn sử dụng trang web', 'User guide')}
-                title={t('Hướng dẫn sử dụng', 'User guide')}
-                className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center gap-1.5 rounded-xl border text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 sm:h-9 sm:w-auto sm:px-2.5 sm:text-xs ${
-                  view === 'guide'
-                    ? 'accent-btn border-transparent shadow-sm'
-                    : 'glass-control text-slate-800 dark:text-slate-100'
+              <div
+                ref={onboardingClusterRef}
+                className={`flex items-center gap-1.5 sm:gap-2 rounded-2xl ring-2 ring-offset-2 ring-offset-transparent transition-[box-shadow] duration-[240ms] ease-out ${
+                  onboardingOpen ? 'ring-[var(--accent-ring)]' : 'ring-transparent'
                 }`}
               >
-                <BookOpen className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden sm:inline lg:hidden 2xl:inline">{t('Hướng dẫn', 'Guide')}</span>
-              </button>
+                <LanguageSwitch />
+                <ThemePopover
+                  themeMode={themeMode}
+                  onChangeThemeMode={handleChangeThemeMode}
+                  systemIsDark={systemIsDark}
+                  isDark={isDark}
+                  palette={palette}
+                  onChangePalette={handleChangePalette}
+                  compact
+                  open={themeOpen}
+                  onOpenChange={(nextOpen) => {
+                    if (nextOpen && onboardingOpen) dismissOnboarding();
+                    setThemeOpen(nextOpen);
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onboardingOpen) dismissOnboarding();
+                    navigateToView('guide');
+                  }}
+                  aria-current={view === 'guide' ? 'page' : undefined}
+                  aria-label={t('Hướng dẫn sử dụng trang web', 'User guide')}
+                  title={t('Hướng dẫn sử dụng', 'User guide')}
+                  className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center gap-1.5 rounded-xl border text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 sm:h-9 sm:w-auto sm:px-2.5 sm:text-xs ${
+                    view === 'guide'
+                      ? 'accent-btn border-transparent shadow-sm'
+                      : 'glass-control text-slate-800 dark:text-slate-100'
+                  }`}
+                >
+                  <BookOpen className="h-3.5 w-3.5 shrink-0" />
+                  <span className="hidden sm:inline lg:hidden 2xl:inline">{t('Hướng dẫn', 'Guide')}</span>
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
@@ -967,6 +1056,13 @@ export default function App() {
           />
         </Suspense>
       )}
+
+      {/* First-Visit Bilingual Toolbar Coachmark */}
+      <OnboardingCoachmark
+        open={onboardingOpen && !searchOpen && !printOpen && !themeOpen && activeZ === null}
+        anchorRef={onboardingClusterRef}
+        onDismiss={dismissOnboarding}
+      />
 
       {/* Offline banner (shown only when disconnected) */}
       <OfflineBanner />

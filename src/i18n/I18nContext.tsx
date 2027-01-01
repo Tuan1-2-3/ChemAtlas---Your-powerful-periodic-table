@@ -1,8 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  detectPrimaryBrowserLanguage,
+  readSavedLanguage,
+  resolveInitialLanguage,
+  saveManualLanguage,
+  type AppLanguage,
+} from '../utils/languageDetect';
 
-export type Language = 'vi' | 'en';
-
-const LANG_STORAGE_KEY = 'pt-lang';
+export type Language = AppLanguage;
 
 export const APP_TITLES: Record<Language, string> = {
   vi: 'ChemAtlas — Bảng Tuần Hoàn 118 Nguyên Tố, Tra Cứu Chất 2D/3D',
@@ -15,13 +20,8 @@ export const APP_DESCRIPTIONS: Record<Language, string> = {
 };
 
 function getInitialLanguage(): Language {
-  try {
-    const saved = window.localStorage.getItem(LANG_STORAGE_KEY);
-    if (saved === 'vi' || saved === 'en') return saved;
-  } catch {
-    // Ignore storage errors
-  }
-  return 'vi';
+  if (typeof window === 'undefined') return 'vi';
+  return resolveInitialLanguage(window.localStorage, window.navigator).lang;
 }
 
 interface I18nContextValue {
@@ -56,19 +56,30 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     if (twTitleEl) twTitleEl.setAttribute('content', APP_TITLES[lang]);
     const twDescEl = document.querySelector('meta[name="twitter:description"]');
     if (twDescEl) twDescEl.setAttribute('content', APP_DESCRIPTIONS[lang]);
-    try {
-      window.localStorage.setItem(LANG_STORAGE_KEY, lang);
-    } catch {
-      // Ignore storage errors
-    }
   }, [lang]);
 
+  // Follow browser/OS primary language changes while the user has not manually chosen VI/EN
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onLanguageChange = () => {
+      if (readSavedLanguage(window.localStorage) !== null) return;
+      setLangState(detectPrimaryBrowserLanguage(window.navigator));
+    };
+    window.addEventListener('languagechange', onLanguageChange);
+    return () => window.removeEventListener('languagechange', onLanguageChange);
+  }, []);
+
   const setLang = useCallback((next: Language) => {
+    saveManualLanguage(next, typeof window !== 'undefined' ? window.localStorage : null);
     setLangState(next);
   }, []);
 
   const toggleLang = useCallback(() => {
-    setLangState((prev) => (prev === 'vi' ? 'en' : 'vi'));
+    setLangState((prev) => {
+      const next: Language = prev === 'vi' ? 'en' : 'vi';
+      saveManualLanguage(next, typeof window !== 'undefined' ? window.localStorage : null);
+      return next;
+    });
   }, []);
 
   const t = useCallback((vi: string, en: string) => (lang === 'en' ? en : vi), [lang]);

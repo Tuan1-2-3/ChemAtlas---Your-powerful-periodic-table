@@ -234,6 +234,18 @@ jobs:
                       webView.addJavascriptInterface(new AndroidPrintBridge(this, webView), "AndroidPrint");
                       webView.addJavascriptInterface(new AndroidSystemUIBridge(this), "AndroidSystemUI");
 
+                      // Prevent Android 12+ / MIUI / HyperOS WebView from starting OS-level
+                      // link/image drag-and-drop ghost cards on long-press, while preserving
+                      // native long-press text selection and paste inside inputs.
+                      webView.setOnLongClickListener(v -> {
+                          WebView.HitTestResult hit = webView.getHitTestResult();
+                          if (hit == null) return false;
+                          int type = hit.getType();
+                          return type == WebView.HitTestResult.SRC_ANCHOR_TYPE
+                              || type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+                              || type == WebView.HitTestResult.IMAGE_TYPE;
+                      });
+
                       View contentView = findViewById(android.R.id.content);
                       if (contentView != null) {
                           ViewCompat.setOnApplyWindowInsetsListener(contentView, (view, windowInsets) -> {
