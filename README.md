@@ -15,6 +15,14 @@
 
 [Tiếng Việt](#tieng-viet) · [English](#english)
 
+**Screenshot / Ảnh chụp màn hình**
+<img width="1918" height="1078" alt="Screenshot 2027-01-01 122040" src="https://github.com/user-attachments/assets/1ab22753-9e65-4d31-a56e-90aa3814d308" />
+<img width="1918" height="1078" alt="Screenshot 2027-01-01 122016" src="https://github.com/user-attachments/assets/93de6752-8369-4a31-ac41-31a3c35a97fc" />
+<img width="1080" height="2259" alt="1798779289412_341721151062788899_1494072181454723361_f0602a4c03e180199208fdb6c421cb59" src="https://github.com/user-attachments/assets/a29e45bc-bd2b-41d3-a6ea-a67e663c68bc" />
+<img width="1080" height="2252" alt="1798779289146_341721151062788899_1494072181454723361_a035265f0cb865eea649c50d85696374" src="https://github.com/user-attachments/assets/f2602181-d8b4-4d73-badd-9f77b453df85" />
+<img width="1080" height="2253" alt="1798779288924_341721151062788899_1494072181454723361_96b7e1b7a655b2ba0cde90c3684240f3" src="https://github.com/user-attachments/assets/ca1dc949-32e6-4ee6-8886-052353f73062" />
+<img width="1080" height="2261" alt="1798779288784_341721151062788899_1494072181454723361_d61d840d67250818aa016714057e9d13" src="https://github.com/user-attachments/assets/576b05f6-f8ba-4820-b703-c259ecce9e65" />
+
 ---
 
 <a id="tieng-viet"></a>
