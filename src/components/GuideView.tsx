@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -16,6 +17,7 @@ import { ELEMENT_BY_SYMBOL } from '../data/elements';
 import { useI18n } from '../i18n/I18nContext';
 import { useIsTouchDevice } from '../hooks/useIsTouchDevice';
 import type { AppView } from '../types/chemistry';
+import { getQuickSearchShortcut } from '../utils/desktopOs';
 import { CATEGORY_STYLES } from '../utils/theme';
 import { BohrAtom } from './BohrAtom';
 
@@ -50,8 +52,7 @@ const SYNTAX_EXAMPLES: ReadonlyArray<{ syntax: string; syntaxEn?: string; meanin
   { syntax: '·  hoặc  *', syntaxEn: '·  or  *', meaningVi: 'Muối ngậm nước', meaningEn: 'Hydrate salt', sample: 'CuSO₄·5H₂O → CuSO₄ + 5H₂O' },
 ];
 
-const SHORTCUTS: ReadonlyArray<{ keys: string; descVi: string; descEn: string }> = [
-  { keys: 'Ctrl / Cmd + K', descVi: 'Mở Tìm kiếm nhanh từ bất kì đâu', descEn: 'Open Quick Search anywhere' },
+const STATIC_SHORTCUTS: ReadonlyArray<{ keys: string; descVi: string; descEn: string }> = [
   { keys: '↑  /  ↓', descVi: 'Tăng / giảm nhiệt độ hoặc áp suất trong ô nhập', descEn: 'Increment / decrement temp or pressure input' },
   { keys: 'Shift + ↑ / ↓', descVi: 'Nhích nhanh ×10 (cả khi giữ Shift bấm − / +)', descEn: 'Step ×10 faster (also Shift-click − / +)' },
   { keys: '←  /  →', descVi: 'Chuyển nguyên tố (thẻ Bohr) hoặc thẻ Flashcard', descEn: 'Previous / next element or flashcard' },
@@ -76,6 +77,17 @@ export function GuideView({
 }: GuideViewProps) {
   const { isEn, t } = useI18n();
   const isTouch = useIsTouchDevice();
+  const shortcuts = useMemo(
+    () => [
+      {
+        keys: getQuickSearchShortcut(),
+        descVi: 'Mở Tìm kiếm nhanh từ bất kì đâu',
+        descEn: 'Open Quick Search anywhere',
+      },
+      ...STATIC_SHORTCUTS,
+    ],
+    [],
+  );
   const iron = ELEMENT_BY_SYMBOL.get('Fe');
 
   return (
@@ -562,7 +574,7 @@ export function GuideView({
                 {t('Phím tắt tiện ích', 'Keyboard Shortcuts')}
               </div>
               <div className="space-y-2 text-xs">
-                {SHORTCUTS.map((sc) => (
+                {shortcuts.map((sc) => (
                   <div key={sc.keys} className="flex items-center justify-between gap-3">
                     <span className="text-slate-600 dark:text-slate-300">
                       {isEn ? sc.descEn : sc.descVi}

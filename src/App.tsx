@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, BookOpen, Search } from 'lucide-react';
+import { useIsTouchDevice } from './hooks/useIsTouchDevice';
 import type { CalculatorTabId } from './components/CalculatorView';
 import { ElementInspector } from './components/ElementInspector';
 import { OfflineBanner } from './components/OfflineBanner';
@@ -30,6 +31,7 @@ import {
   NATIVE_PALETTE_CHANGE_EVENT,
   resolveEffectivePalette,
 } from './utils/platform';
+import { getQuickSearchShortcut } from './utils/desktopOs';
 import {
   shouldPreventLinkContextMenu,
   shouldPreventLinkDrag,
@@ -182,6 +184,8 @@ function getInitialTemperatureUnit(): TemperatureUnit {
 
 export default function App() {
   const { isEn, t } = useI18n();
+  const isTouchDevice = useIsTouchDevice();
+  const quickSearchShortcut = useMemo(() => getQuickSearchShortcut(), []);
   const [view, setView] = useState<AppView>('table');
   const [viewHistory, setViewHistory] = useState<AppView[]>([]);
   const [overlay, setOverlay] = useState<TableOverlay>('category');
@@ -810,14 +814,20 @@ export default function App() {
                 type="button"
                 onClick={() => setSearchOpen(true)}
                 aria-label={t('Tìm kiếm nhanh nguyên tố, hợp chất và công thức', 'Quick search elements, compounds, and formulas')}
-                title={t('Tìm kiếm nhanh (Ctrl/Cmd + K)', 'Quick search (Ctrl/Cmd + K)')}
+                title={
+                  isTouchDevice
+                    ? t('Tìm kiếm nhanh', 'Quick search')
+                    : t(`Tìm kiếm nhanh (${quickSearchShortcut})`, `Quick search (${quickSearchShortcut})`)
+                }
                 className="accent-btn inline-flex h-8 w-8 cursor-pointer items-center justify-center gap-2 rounded-xl text-xs font-semibold shadow-sm whitespace-nowrap shrink-0 sm:h-9 sm:w-auto sm:px-3 xl:px-3.5"
               >
                 <Search className="h-3.5 w-3.5 shrink-0" />
                 <span className="hidden xl:inline">{t('Tìm nhanh', 'Search')}</span>
-                <kbd className="hidden rounded border border-white/25 bg-black/15 px-1.5 py-0.5 font-mono text-[10px] leading-none font-semibold xl:inline">
-                  ⌘K
-                </kbd>
+                {!isTouchDevice && (
+                  <kbd className="hidden rounded border border-white/25 bg-black/15 px-1.5 py-0.5 font-mono text-[10px] leading-none font-semibold tracking-tight xl:inline">
+                    {quickSearchShortcut}
+                  </kbd>
+                )}
               </button>
             </div>
           </div>
